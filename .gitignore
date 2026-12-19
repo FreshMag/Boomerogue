@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+dist/
+__pycache__/
+
+# Written by art/build.py, with paths of the computer it ran on
+*.blend
+*.blend1
+
+# Settings of this computer
+local.props
+.vs/
+.vscode/
+.idea/
+*.user
+.claude/settings.local.json

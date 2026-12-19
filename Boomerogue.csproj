@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Boomerogue</AssemblyName>
+    <RootNamespace>Boomerogue</RootNamespace>
+    <Version>1.0.0</Version>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <!-- Needed by the "publicizer": it lets the code use private members of the game and of Smile. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>portable</DebugType>
+    <!-- Keeps this computer's paths out of the distributed files. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/boomerogue/</PathMap>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ModDeployDir Condition="'$(ModDeployDir)' == ''">$(GameDir)\Mods\Boomerogue</ModDeployDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+    <Reference Include="Smile" HintPath="$(GameDir)\BepInEx\plugins\Smile\Smile.dll" Publicize="true" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)\Assembly-CSharp.dll" Publicize="true" Private="false" />
+    <Reference Include="Rewired_Core" HintPath="$(GameManaged)\Rewired_Core.dll" Private="false" />
+    <Reference Include="FMODUnity" HintPath="$(GameManaged)\FMODUnity.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(GameManaged)\Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="DOTween" HintPath="$(GameManaged)\DOTween.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameManaged)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManaged)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(GameManaged)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(GameManaged)\UnityEngine.*Module.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- "dotnet build -p:Deploy=true" copies the mod to <game>\Mods\Boomerogue -->
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
+    <ItemGroup>
+      <ModFiles Include="mod.json;preview.png;README.md;CHANGELOG.md;LICENSE;$(OutDir)Boomerogue.dll;$(OutDir)Boomerogue.pdb" />
+      <ModAssets Include="assets\**\*" />
+      <ModScreenshots Include="screenshots\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModFiles->Exists())" DestinationFolder="$(ModDeployDir)" />
+    <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(ModDeployDir)\assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ModScreenshots)" DestinationFiles="@(ModScreenshots->'$(ModDeployDir)\screenshots\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    The game must have Smile installed. To use a different game folder, create local.props next to this file with
+      <Project><PropertyGroup><GameDir>D:\...\Boomerang Fu</GameDir></PropertyGroup></Project>
+    or set the BOOMERANGFU_DIR environment variable.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">$(BOOMERANGFU_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Boomerang Fu</GameDir>
+    <GameManaged>$(GameDir)\Boomerang Fu_Data\Managed</GameManaged>
+  </PropertyGroup>
+</Project>
