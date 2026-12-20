@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+
+- Fixed the sound of a chest that opens, which kept repeating
+- Fixed the black stripes flickering in an open chest: now it's really hollow
+
 ## 2.1.0
 
 - **The camera** zooms out to keep every monster in view, as if they were players

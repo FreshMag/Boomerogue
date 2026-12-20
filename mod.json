@@ -2,7 +2,7 @@
   "format": 1,
   "id": "freshmag.boomerogue",
   "name": "Boomerogue",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": "FreshMag",
   "description": "A cooperative roguelike for 1 to 4 players: from the Hub, clear room after room full of monsters, find spells and talents and come back stronger.",
   "assembly": "Boomerogue.dll",

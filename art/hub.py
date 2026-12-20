@@ -186,26 +186,46 @@ def sword():
 
 
 def chest():
-    """What treasure rooms are about. The lid opens backwards."""
+    """What treasure rooms are about: hollow, with a lid that opens backwards.
+
+    Faces of different colors never lie on the same plane, or they'd flicker in the game.
+    """
     body = Part()
-    body.box((0, 0, 0.62), (2.2, 1.44, 1.1), "wood", bevel=0.07)
-    body.box((0, 0, 0.6), (2.02, 1.5, 0.8), "wood2", bevel=0.04)
-    body.box((0, 0, 1.16), (2.08, 1.3, 0.06), "ink", bevel=0)
-    body.box((0, 0, 1.1), (2.34, 1.58, 0.18), "gold", bevel=0.05)
     body.box((0, 0, 0.1), (2.34, 1.58, 0.2), "gold", bevel=0.05)
+    body.box((0, 0, 0.22), (2.0, 1.24, 0.1), "ink", bevel=0)
+    for side in (-1, 1):
+        # Walls, their dark inside, and the rim.
+        body.box((0, side * 0.65, 0.62), (2.2, 0.14, 1.0), "wood", bevel=0.03)
+        body.box((side * 1.03, 0, 0.62), (0.14, 1.4, 1.0), "wood", bevel=0.03)
+        body.box((0, side * 0.7, 0.6), (2.02, 0.1, 0.8), "wood2", bevel=0.03)
+        body.box((0, side * 0.565, 0.64), (1.94, 0.05, 0.92), "wooddark", bevel=0)
+        body.box((side * 0.945, 0, 0.64), (0.05, 1.16, 0.92), "wooddark", bevel=0)
+        body.box((0, side * 0.67, 1.1), (2.34, 0.24, 0.18), "gold", bevel=0.05)
+        body.box((side * 1.05, 0, 1.1), (0.24, 1.58, 0.18), "gold", bevel=0.05)
+        # Strips of metal.
+        body.box((0, side * 0.74, 0.6), (0.26, 0.1, 0.94), "gold", bevel=0.03)
+        for x in (-1.0, 1.0):
+            body.box((x * 1.03, side * 0.685, 0.6), (0.2, 0.2, 0.94), "gold", bevel=0.03)
+            body.box((x * 0.99, side * 0.74, 0.6), (0.28, 0.1, 0.94), "gold", bevel=0.03)
+
     lid = Part((0, 0.72, 1.2))
-    arc = [(math.cos(a) * 0.74, math.sin(a) * 0.74) for a in (math.pi * k / 10 for k in range(11))]
-    # The outline lies along X once turned.
-    lid.outline([(x, z) for x, z in arc], 2.2, "wood2", at=(0, 0, 1.2), turn=(0, 0, 90), bevel=0.04)
-    for x in (-0.98, 0.98):
-        lid.outline([(u * 1.08, z * 1.08) for u, z in arc], 0.3, "gold", at=(x, 0, 1.19), turn=(0, 0, 90), bevel=0.04)
-    lid.outline([(u * 1.05, z * 1.05) for u, z in arc], 0.26, "gold", at=(0, 0, 1.19), turn=(0, 0, 90), bevel=0.04)
+
+    def arch(outer, inner, length, color, x=0.0, z=1.21, bevel=0.03):
+        """Half a pipe along X; solid if there's no inner radius."""
+        angles = [math.pi * k / 12 for k in range(13)]
+        points = [(math.cos(a) * outer, math.sin(a) * outer) for a in angles]
+        points += [(math.cos(a) * inner, math.sin(a) * inner) for a in reversed(angles)] if inner else []
+        lid.outline(points, length, color, at=(x, 0, z), turn=(0, 0, 90), bevel=bevel)
+    arch(0.74, 0.62, 2.2, "wood2")
+    arch(0.64, 0.58, 1.92, "wooddark", z=1.225, bevel=0)
+    for x in (-1, 1):
+        arch(0.7, 0, 0.12, "wood2", x * 1.02, z=1.215)
+        arch(0.63, 0, 0.06, "wooddark", x * 0.95, z=1.235, bevel=0)
+        arch(0.8, 0.7, 0.3, "gold", x * 0.98, z=1.19)
+    arch(0.78, 0.7, 0.26, "gold", z=1.19)
     lid.box((0, -0.8, 1.16), (0.62, 0.16, 0.66), "goldlight", bevel=0.07)
     lid.ball((0, -0.9, 1.22), (0.11, 0.05, 0.11), "ink", segments=12, rings=8)
     lid.box((0, -0.89, 1.08), (0.08, 0.06, 0.2), "ink", bevel=0.01)
-    for side in (-1, 1):
-        for x in (0.98, 0):
-            body.box((side * x, 0, 0.6), (0.3 if x else 0.26, 1.56, 0.94), "gold", bevel=0.04)
     return {"body": body, "lid": lid}
 
 

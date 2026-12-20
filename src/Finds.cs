@@ -38,7 +38,8 @@ namespace Boomerogue
         {
             if (opened >= 0f) return;
             opened = 0f;
-            BoomerogueMod.Sound("ui/charge_up", Position);
+            // Not ui/charge_up: it's a loop, and would never stop.
+            BoomerogueMod.Sound("environment/manhole_cover", Position);
         }
 
         private void Update()
