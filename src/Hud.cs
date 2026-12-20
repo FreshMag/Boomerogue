@@ -7,14 +7,17 @@ using UnityEngine.UI;
 
 namespace Boomerogue
 {
-    /// <summary>What's written over the game: room, coins, hearts, labels on things and the game over panel.</summary>
+    /// <summary>What's written over the game: room, coins, players, labels on things and the game over panel.</summary>
     internal sealed class Hud : MonoBehaviour
     {
         private static readonly Color32 ink = new Color32(0x2E, 0x22, 0x3A, 0xFF);
         private static readonly Color32 cream = new Color32(0xFF, 0xF4, 0xDC, 0xFF);
 
+        internal static Color Cream => cream;
+        internal static Color Ink(float alpha) => new Color(ink.r / 255f, ink.g / 255f, ink.b / 255f, alpha);
+
         private readonly List<HudTag> tags = new List<HudTag>();
-        private readonly List<PlayerRow> rows = new List<PlayerRow>();
+        private readonly List<PlayerPanel> rows = new List<PlayerPanel>();
         private readonly List<Image> pointers = new List<Image>();
         private Canvas canvas;
         private RectTransform tagLayer, playLayer, coinIcon;
@@ -96,12 +99,14 @@ namespace Boomerogue
                 shownCoins = run.Coins;
                 coinCount.Text = "  " + shownCoins;
             }
+            coinIcon.gameObject.SetActive(run.Kind != RoomKind.Hub);
+            coinCount.Box.gameObject.SetActive(run.Kind != RoomKind.Hub);
             coinPop = Mathf.MoveTowards(coinPop, 0f, dt * 5f);
             coinIcon.localScale = Vector3.one * (1f + 0.25f * coinPop);
 
             var room = Mode.Room;
-            roomTitle.Text = run.Kind == RoomKind.Merchant ? Text.Get("merchant") : Text.Get("room", run.RoomNumber);
-            roomNote.Text = room == null ? "" : run.Kind == RoomKind.Merchant ? Text.Get("merchant.help")
+            roomTitle.Text = TitleOf(run);
+            roomNote.Text = room == null ? "" : run.Kind == RoomKind.Hub ? Text.Get("hub.help") : run.Kind == RoomKind.Merchant ? Text.Get("merchant.help")
                 : room.IsClear ? Text.Get("choose") : room.MonstersLeft == 1 ? Text.Get("left.one") : Text.Get("left", room.MonstersLeft);
             var boss = room?.Boss;
             bossBar.gameObject.SetActive(boss != null);
@@ -113,6 +118,9 @@ namespace Boomerogue
             ShowPlayers(run);
             ShowLastMonsters(room);
         }
+
+        public static string TitleOf(Run run) =>
+            run.Kind == RoomKind.Hub ? Text.Get("hub") : run.Kind == RoomKind.Merchant ? Text.Get("merchant") : Text.Get("room", run.RoomNumber);
 
         /// <summary>When only a few monsters are left, the edge of the screen shows where the ones outside are.</summary>
         private void ShowLastMonsters(Room room)
@@ -152,43 +160,48 @@ namespace Boomerogue
         private void ShowPlayers(Run run)
         {
             var players = Game.Players;
-            while (rows.Count < players.Count) rows.Add(new PlayerRow(playLayer, run.MaxHearts));
-            const float gap = 60f;
-            float width = rows.Count > 0 ? rows[0].Width : 0f, total = players.Count * width + (players.Count - 1) * gap;
+            while (rows.Count < players.Count) rows.Add(new PlayerPanel(playLayer));
+            const float gap = 40f;
+            float total = players.Count * PlayerPanel.Width + (players.Count - 1) * gap;
             for (int i = 0; i < rows.Count; i++)
             {
                 rows[i].Root.gameObject.SetActive(i < players.Count && players[i] != null);
                 if (i >= players.Count || players[i] == null) continue;
-                rows[i].Root.anchoredPosition = new Vector2(-total / 2f + i * (width + gap), 58);
-                rows[i].Show(players[i], run.HeartsOf(players[i]));
+                rows[i].Root.anchoredPosition = new Vector2(-total / 2f + i * (PlayerPanel.Width + gap), 66);
+                rows[i].Show(run.HeroOf(players[i]), Time.unscaledDeltaTime);
             }
         }
 
-        /// <summary>The hearts of one player, next to a dot of their color.</summary>
-        private sealed class PlayerRow
+        /// <summary>Where a player's conversations go.</summary>
+        public Transform PanelFor(Player player)
         {
-            private readonly Image dot;
-            private readonly Image[] hearts;
-            public RectTransform Root { get; }
-            public float Width => 56f + hearts.Length * 54f;
+            ShowPlayers(Mode.Run);
+            return rows[Game.Manager.players.IndexOf(player)].Root;
+        }
 
-            public PlayerRow(Transform parent, int count)
+        /// <summary>A number that hops out of a point of the field and fades away.</summary>
+        public void Pop(Vector3 at, string text, Color color)
+        {
+            var words = Words(tagLayer, 46, new Vector2(0.5f, 0.5f), Vector2.zero, TextAlignmentOptions.Center, color);
+            words.text = text;
+            words.outlineWidth = 0.25f;
+            words.outlineColor = ink;
+            words.gameObject.AddComponent<PopUp>().At = new Vector3(at.x, at.y, -3f);
+        }
+
+        private sealed class PopUp : MonoBehaviour
+        {
+            public Vector3 At;
+            private float age;
+
+            private void LateUpdate()
             {
-                hearts = new Image[count];
-                Root = Box(parent, "Player", new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, Vector2.zero);
-                var back = Picture(Root, MenuKit.RoundedBox, new Vector2(0, 0.5f), new Vector2(Width / 2f, 0), new Vector2(Width + 26, 74), new Color(0.18f, 0.13f, 0.23f, 0.65f));
-                back.type = Image.Type.Sliced;
-                dot = Picture(Root, Art.Dot, new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(38, 38));
-                for (int i = 0; i < count; i++) hearts[i] = Picture(Root, Art.Icon("heart"), new Vector2(0, 0.5f), new Vector2(82 + i * 54, 0), new Vector2(60, 60));
-            }
-
-            public Color Color => dot.color;
-
-            public void Show(Player player, int count)
-            {
-                // Sliced or burnt characters change color.
-                if (player.IsAlive()) dot.color = player.GetColor();
-                for (int i = 0; i < hearts.Length; i++) hearts[i].color = i < count ? Color.white : new Color(0.05f, 0.03f, 0.08f, 0.55f);
+                age += Time.unscaledDeltaTime;
+                if (age > 0.9f) { Destroy(gameObject); return; }
+                float rise = 1f - (1f - age / 0.9f) * (1f - age / 0.9f);
+                transform.localPosition = Project((RectTransform)transform.parent, At) + new Vector2(0, 30f + 70f * rise);
+                transform.localScale = Vector3.one * (1f + 0.5f * Mathf.Clamp01(1f - age / 0.15f));
+                GetComponent<TextMeshProUGUI>().alpha = Mathf.Clamp01((0.9f - age) / 0.3f);
             }
         }
 
@@ -217,14 +230,16 @@ namespace Boomerogue
             HideGameOver();
             var back = Picture(transform, Art.Square, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6000, 3000), new Color(0.12f, 0.07f, 0.16f, 0.72f));
             panel = back.gameObject;
-            var box = Picture(back.transform, MenuKit.RoundedBox, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(980, 720), cream);
+            var box = Picture(back.transform, MenuKit.RoundedBox, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(980, 770), cream);
             box.type = Image.Type.Sliced;
             Picture(box.transform, Art.Icon("moldking"), new Vector2(0.5f, 1), new Vector2(0, 10), new Vector2(230, 230));
             Line(box.transform, Text.Get("over"), 92, -165, Colors.Red);
             Line(box.transform, Text.Get("over.room", run.RoomNumber), 52, -262, ink);
-            Line(box.transform, record ? Text.Get("over.record") : Text.Get("over.best", BoomerogueMod.Instance.BestRoom.Value), 36, -322,
+            Line(box.transform, record ? Text.Get("over.record") : Text.Get("over.best", run.BestRoom), 36, -322,
                 record ? (Color)new Color32(0xD9, 0x8A, 0x00, 0xFF) : new Color(0.18f, 0.13f, 0.23f, 0.7f));
             Line(box.transform, Text.Get("over.score", run.Kills, run.CoinsFound), 42, -390, ink);
+            if (run.TokensFound > 0)
+                Line(box.transform, Text.Get(run.TokensFound == 1 ? "over.token" : "over.tokens", run.TokensFound), 38, -450, Color.Lerp(Colors.Token, Color.black, 0.3f));
 
             // Everybody's share, in their color.
             var players = Game.Players;
@@ -232,17 +247,20 @@ namespace Boomerogue
             {
                 run.KillsByPlayer.TryGetValue(players[i].playerID, out int kills);
                 float x = (i - (players.Count - 1) / 2f) * 170f;
-                Picture(box.transform, Art.Dot, new Vector2(0.5f, 1), new Vector2(x - 34, -460), new Vector2(42, 42), i < rows.Count ? rows[i].Color : Color.white);
-                Line(box.transform, kills.ToString(), 40, -460, ink).rectTransform.anchoredPosition = new Vector2(x + 22, -460);
+                Picture(box.transform, Art.Dot, new Vector2(0.5f, 1), new Vector2(x - 34, -515), new Vector2(42, 42), i < rows.Count ? rows[i].Color : Color.white);
+                Line(box.transform, kills.ToString(), 40, -515, ink).rectTransform.anchoredPosition = new Vector2(x + 22, -515);
             }
-            Line(box.transform, Text.Get("over.again"), 44, -560, new Color32(0x2F, 0x8F, 0x4E, 0xFF));
-            Line(box.transform, Text.Get("over.quit"), 44, -625, new Color32(0x3D, 0x6F, 0xC4, 0xFF));
+            Line(box.transform, Text.Get("over.again"), 44, -610, new Color32(0x2F, 0x8F, 0x4E, 0xFF));
+            Line(box.transform, Text.Get("over.quit"), 44, -675, new Color32(0x3D, 0x6F, 0xC4, 0xFF));
         }
 
         public void HideGameOver()
         {
             if (panel != null) Destroy(panel);
             panel = null;
+            // At once: words can't be measured while they're inactive.
+            playLayer.gameObject.SetActive(true);
+            tagLayer.gameObject.SetActive(true);
         }
 
         private static TextMeshProUGUI Line(Transform parent, string text, float size, float y, Color color)
@@ -359,6 +377,8 @@ namespace Boomerogue
             if (icon != null) Hud.Picture(transform, icon, new Vector2(0.5f, 0.5f), new Vector2(0, 54), new Vector2(84, 84));
             Place();
         }
+
+        public string Label { set => label.Text = value; }
 
         /// <summary>For things on sale: the price, red if there aren't enough coins, and the name only for those who come close.</summary>
         public void Price(int amount, bool affordable, bool near)

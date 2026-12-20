@@ -5,36 +5,40 @@ using UnityEngine;
 
 namespace Boomerogue
 {
-    internal enum RoomKind { Normal, Danger, Treasure, Merchant, Boss }
+    internal enum RoomKind { Hub, Normal, Danger, Treasure, Merchant, Boss }
 
-    /// <summary>A game from the first room to the game over: what the players carry from one room to the next.</summary>
+    /// <summary>A game from the Hub to the game over: what the players carry from one room to the next.</summary>
     internal sealed class Run
     {
         private readonly BoomerogueMod mod = BoomerogueMod.Instance;
-        private readonly Dictionary<int, int> hearts = new Dictionary<int, int>();
+        private readonly SaveSlot save = BoomerogueMod.Instance.Saves.Current;
+        private readonly Dictionary<int, Hero> heroes = new Dictionary<int, Hero>();
         private readonly List<LevelAsset> recentMaps = new List<LevelAsset>();
 
-        /// <summary>1 for the first room.</summary>
-        public int RoomNumber { get; private set; } = 1;
-        public RoomKind Kind { get; private set; } = RoomKind.Normal;
-        public LevelAsset Map { get; private set; }
+        /// <summary>0 for the Hub, 1 for the first room.</summary>
+        public int RoomNumber { get; private set; }
+        public RoomKind Kind { get; private set; } = RoomKind.Hub;
+        public LevelAsset Map { get; private set; } = Maps.Hub;
         /// <summary>The side of the map the players come in from.</summary>
         public Vector2 EntrySide { get; private set; } = Vector2.down;
         public int Coins { get; private set; }
         public int CoinsFound { get; private set; }
         public int Kills { get; private set; }
         public Dictionary<int, int> KillsByPlayer { get; } = new Dictionary<int, int>();
-        /// <summary>Gifts and hearts get more expensive every time one is bought.</summary>
-        public int GiftsBought, HeartsBought;
+        /// <summary>For each of the players.</summary>
+        public int TokensFound { get; private set; }
+        /// <summary>These get more expensive every time one is bought.</summary>
+        public int GiftsBought, HeartsBought, TokensBought;
 
-        public int MaxHearts => mod.Hearts;
+        public int BestRoom => save.BestRoom;
         public int PlayerCount => Mathf.Max(1, Game.Players.Count);
-
-        public Run() => Map = Maps.Pick(Kind, recentMaps);
 
         /// <summary>How hard the monsters are: the room number, moved by the difficulty.</summary>
         public int Threat => mod.Difficulty.Value == Difficulty.Easy ? RoomNumber * 2 / 3 : mod.Difficulty.Value == Difficulty.Hard ? RoomNumber * 4 / 3 + 1 : RoomNumber;
         public float MonsterSpeed => Mathf.Min(1.6f, (mod.Difficulty.Value == Difficulty.Easy ? 0.85f : 1f) + Threat * 0.02f);
+
+        /// <summary>How much a monster's blow hurts in this room.</summary>
+        public int Pain(int damage) => Mathf.RoundToInt(damage * (0.9f + Threat * 0.03f));
 
         /// <summary>What the room with this number is, when it isn't up to the players: null = they choose.</summary>
         private RoomKind? Fixed(int room)
@@ -58,20 +62,41 @@ namespace Boomerogue
 
         public void Advance(RoomKind kind, Vector2 direction)
         {
+            if (Kind == RoomKind.Hub) Begin();
             RoomNumber++;
             Kind = kind;
             EntrySide = -direction;
             Map = Maps.Pick(kind, recentMaps);
-            if (RoomNumber > mod.BestRoom) mod.BestRoom.Value = RoomNumber;
+            if (RoomNumber <= save.BestRoom) return;
+            save.BestRoom = RoomNumber;
+            mod.Saves.Save();
         }
 
-        // Hearts
+        /// <summary>Everyone leaves the Hub.</summary>
+        private void Begin()
+        {
+            foreach (var player in Game.Players) HeroOf(player).Begin();
+            save.Runs++;
+            mod.Saves.Save();
+        }
 
-        public int HeartsOf(Player player) => hearts.TryGetValue(player.playerID, out int count) ? count : MaxHearts;
-        public void SetHearts(Player player, int count) => hearts[player.playerID] = Mathf.Clamp(count, 0, MaxHearts);
-        public bool IsOut(Player player) => HeartsOf(player) <= 0;
+        public Hero HeroOf(Player player)
+        {
+            if (!heroes.TryGetValue(player.playerID, out var hero)) heroes[player.playerID] = hero = new Hero(this, player);
+            return hero;
+        }
 
-        // Coins and score
+        public bool IsOut(Player player) => HeroOf(player).IsOut;
+
+        // Coins, tokens and score
+
+        /// <summary>Tokens aren't shared like coins: each one found is for everybody, so that nobody has to race for them.</summary>
+        public void EarnToken()
+        {
+            TokensFound++;
+            foreach (var player in Game.Players) HeroOf(player).Save.Tokens++;
+            mod.Saves.Save();
+        }
 
         public void Earn(int coins) { Coins += coins; CoinsFound += coins; }
 
@@ -102,8 +127,11 @@ namespace Boomerogue
             "LevelToaster", "LevelForest", "LevelPier", "LevelOnsen", "LevelCloudSweep", "LevelWhisk", "LevelBambooGrove", "LevelBridges",
             "LevelHenge", "LevelMist", "LevelRing", "LevelPinball",
         };
-        private static readonly string[] calm = { "LevelEnclosed", "LevelTemple", "LevelMarketplace", "LevelBambooGrove", "LevelHenge", "LevelForest" };
+        private static readonly string[] calm = { "LevelEnclosed", "LevelTemple", "LevelMarketplace", "LevelBambooGrove", "LevelForest" };
         private static readonly string[] arenas = { "LevelEnclosed", "LevelPlants", "LevelRooms", "LevelForest", "LevelTemple", "LevelBambooGrove", "LevelHenge", "LevelWhisk" };
+
+        /// <summary>The one the Hub is built in.</summary>
+        public static LevelAsset Hub => Game.Levels.levelAssets.First(l => l != null && l.name == HubMap.Base);
 
         /// <summary>A random map, different from the latest ones.</summary>
         public static LevelAsset Pick(RoomKind kind, List<LevelAsset> recent)

@@ -13,12 +13,12 @@ namespace Boomerogue
         void Hit(Blow blow);
     }
 
-    internal enum BlowKind { Disc, Melee, Punch, Explosion }
+    internal enum BlowKind { Disc, Melee, Punch, Explosion, Beam }
 
     internal sealed class Blow
     {
         public BlowKind Kind;
-        public int Damage = 1;
+        public int Damage;
         public Vector2 Direction;
         public Player By;
         public Disc Disc;
@@ -68,7 +68,7 @@ namespace Boomerogue
                     var direction = disc.velocity.sqrMagnitude > 0.1f ? disc.velocity.normalized : (target.Position - now).normalized;
                     target.Hit(new Blow
                     {
-                        Kind = BlowKind.Disc, Direction = direction, By = disc.DiscOwner, Disc = disc,
+                        Kind = BlowKind.Disc, Damage = DamageOf(disc.DiscOwner), Direction = direction, By = disc.DiscOwner, Disc = disc,
                         Fire = disc.discPowerup.HasPowerup(PowerupType.FireDisc), Ice = disc.discPowerup.HasPowerup(PowerupType.SlimeDisc),
                     });
                     // Explosive boomerangs go off on contact, like when they hit a player.
@@ -94,7 +94,7 @@ namespace Boomerogue
                     if (!IsNew(player, target, 0.35f)) continue;
                     target.Hit(new Blow
                     {
-                        Kind = slash ? BlowKind.Melee : BlowKind.Punch, Damage = slash ? 1 : 0, Direction = way.normalized, By = player,
+                        Kind = slash ? BlowKind.Melee : BlowKind.Punch, Damage = slash ? DamageOf(player) : 0, Direction = way.normalized, By = player,
                         Fire = slash && player.Has(PowerupType.FireDisc), Ice = slash && player.Has(PowerupType.SlimeDisc),
                     });
                 }
@@ -116,12 +116,14 @@ namespace Boomerogue
                     if (!IsNew(explosion, target, 1.5f)) continue;
                     target.Hit(new Blow
                     {
-                        Kind = BlowKind.Explosion, Damage = ice ? 1 : 2, Direction = (target.Position - center).normalized,
+                        Kind = BlowKind.Explosion, Damage = DamageOf(explosion.owner) * (ice ? 1 : 2), Direction = (target.Position - center).normalized,
                         By = explosion.owner, Fire = explosion.isFireExplosion, Ice = ice,
                     });
                 }
             }
         }
+
+        private static int DamageOf(Actor by) => by is Player player ? BoomerogueMod.Instance.Mode.Run.HeroOf(player).Damage : Hero.BaseDamage;
 
         private bool IsNew(object source, ITarget target, float pause)
         {
@@ -138,21 +140,11 @@ namespace Boomerogue
             return (a + path * t - p).magnitude;
         }
 
-        /// <summary>A monster got a player: the shield goes first, then a heart. Returns false if the player dodged it.</summary>
-        public static bool Hurt(Player player, Vector2 direction, bool squash = false)
+        /// <summary>A monster got a player. Returns false if they dodged it.</summary>
+        public static bool Hurt(Player player, int damage, Vector2 direction, bool squash = false)
         {
-            if (!player.IsAlive() || player.IsDashing || player.IsInvulnerable || player.isSpawningIn || !Game.IsPlaying) return false;
-            if (player.IsShielded)
-            {
-                player.ShieldTakesDamage();
-                player.StartPushback(direction * 1.2f, 0.2f, 0.15f);
-                return true;
-            }
-            // With themselves as the killer, the game takes one life and lets them come back if any are left.
-            player.SetKiller(player);
-            if (!player.IsFrozen && !squash) player.character.Slice(-direction);
-            player.Die(squash ? Actor.DeathType.squished : Actor.DeathType.melee);
-            return true;
+            var run = BoomerogueMod.Instance.Mode.Run;
+            return run != null && run.HeroOf(player).Hurt(run.Pain(damage), direction, squash);
         }
     }
 }

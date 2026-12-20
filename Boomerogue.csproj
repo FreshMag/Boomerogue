@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Boomerogue</AssemblyName>
     <RootNamespace>Boomerogue</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>

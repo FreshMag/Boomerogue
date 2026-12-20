@@ -8,14 +8,15 @@ namespace Boomerogue
     /// <summary>What every monster has in common: health, movement, being hit, frozen, set on fire and defeated.</summary>
     internal abstract class Monster : MonoBehaviour, ITarget
     {
-        private const float AppearTime = 0.9f;
+        private const float AppearTime = 0.9f, TokenChance = 0.04f;
+        private const int BurnDamage = 8;
 
         protected Room Room;
         protected Model Model;
         protected float Age, Height;
         protected Vector2 Heading = Vector2.down;
         protected float Speed = 6f, Weight = 1f;
-        protected int Coins = 1;
+        protected int Coins = 1, Strength = 20;
         protected bool Flies;
         protected Color Color = new Color32(0x7F, 0xD8, 0x6B, 0xFF);
         private Vector2 push;
@@ -67,7 +68,8 @@ namespace Boomerogue
         protected virtual bool Blocks(Blow blow) => false;
         protected virtual void OnDefeated() { }
 
-        protected void SetHealth(int amount) => MaxHealth = Mathf.Max(1, amount);
+        /// <summary>In hits from a boomerang without upgrades.</summary>
+        protected void SetHealth(float hits) => MaxHealth = Mathf.Max(1, Mathf.RoundToInt(hits * Hero.BaseDamage));
         protected void Puff(PFXType effect) => Game.Particles.PlayPFX(effect, new Vector3(Position.x, Position.y, -1f), Color);
 
         private void Update()
@@ -127,7 +129,7 @@ namespace Boomerogue
             if (burnTick > 0f) return;
             burnTick = 0.8f;
             Puff(PFXType.FireBurst);
-            Damage(1, burner);
+            Damage(BurnDamage, burner);
         }
 
         private void Burn(Player by)
@@ -158,7 +160,7 @@ namespace Boomerogue
                 else if (blow.By != null) blow.By.StartPushback(-blow.Direction * 0.8f, 0.12f);
                 return;
             }
-            push = blow.Direction * ((blow.Kind == BlowKind.Punch ? 26f : blow.Kind == BlowKind.Explosion ? 22f : 14f) / Weight);
+            push = blow.Direction * ((blow.Kind == BlowKind.Punch ? 26f : blow.Kind == BlowKind.Explosion || blow.Kind == BlowKind.Beam ? 22f : 14f) / Weight);
             if (blow.Kind == BlowKind.Punch)
             {
                 Stun(1f / Weight);
@@ -194,6 +196,8 @@ namespace Boomerogue
             Room.Run.CountKill(by);
             OnDefeated();
             Room.DropCoins(Position, Room.Kind == RoomKind.Danger ? Coins * 2 : Coins);
+            if (this is MoldKing) Room.DropTokens(Position, 3);
+            else if (by != null && Random.value < TokenChance) Room.DropTokens(Position, 1);
             Room.Monsters.Remove(this);
             Destroy(gameObject);
         }
@@ -205,7 +209,7 @@ namespace Boomerogue
             {
                 if (player == null || !player.IsAlive()) continue;
                 var way = (Vector2)player.transform.position - Position;
-                if (way.magnitude < Radius + 0.7f) Combat.Hurt(player, way.normalized);
+                if (way.magnitude < Radius + 0.7f) Combat.Hurt(player, Strength, way.normalized);
             }
         }
 
@@ -276,7 +280,7 @@ namespace Boomerogue
 
         protected override void Setup()
         {
-            SetHealth(1 + Room.Run.Threat / 5);
+            SetHealth(0.5f + 0.17f * Room.Run.Threat);
             Speed = 7.5f;
             hop = Random.value;
         }
@@ -310,7 +314,7 @@ namespace Boomerogue
 
         protected override void Setup()
         {
-            SetHealth(1 + Room.Run.Threat / 9);
+            SetHealth(0.55f + 0.08f * Room.Run.Threat);
             Flies = true;
             Radius = 0.9f;
             Speed = 10f;
@@ -371,7 +375,7 @@ namespace Boomerogue
 
         protected override void Setup()
         {
-            SetHealth(2 + Room.Run.Threat / 5);
+            SetHealth(1.5f + 0.17f * Room.Run.Threat);
             Coins = 2;
             Weight = 3f;
             Radius = 1.1f;
@@ -416,8 +420,9 @@ namespace Boomerogue
 
         protected override void Setup()
         {
-            SetHealth(2 + Room.Run.Threat / 6);
+            SetHealth(1.2f + 0.15f * Room.Run.Threat);
             Coins = 3;
+            Strength = 30;
             Weight = 2f;
             Radius = 1.3f;
             Speed = 5f;
@@ -426,7 +431,7 @@ namespace Boomerogue
         }
 
         protected override bool Blocks(Blow blow) =>
-            blow.Kind != BlowKind.Explosion && blow.Kind != BlowKind.Punch && !IsStunned && Vector2.Dot(blow.Direction, Heading) < -0.4f;
+            (blow.Kind == BlowKind.Disc || blow.Kind == BlowKind.Melee) && !IsStunned && Vector2.Dot(blow.Direction, Heading) < -0.4f;
 
         protected override void Think(float dt)
         {
@@ -482,6 +487,7 @@ namespace Boomerogue
     {
         private enum State { Walk, Crouch, Jump, Land, Spit, Call }
         private const float SlamRadius = 4.2f, JumpTime = 1f;
+        private const int SlamDamage = 40;
         private State state;
         private float timer = 2f, walk;
         private int attack;
@@ -491,7 +497,8 @@ namespace Boomerogue
         protected override void Setup()
         {
             int players = Room.Run.PlayerCount;
-            SetHealth(Mathf.RoundToInt((8 + 6 * players) * (1f + Room.Run.Threat * 0.06f)));
+            SetHealth((8 + 6 * players) * (1f + Room.Run.Threat * 0.06f));
+            Strength = 30;
             Coins = 15 + 5 * players;
             Weight = 8f;
             Radius = 2.2f;
@@ -573,7 +580,7 @@ namespace Boomerogue
             {
                 if (player == null) continue;
                 var way = (Vector2)player.transform.position - Position;
-                if (way.magnitude < SlamRadius) Combat.Hurt(player, way.normalized, squash: way.magnitude < 2f);
+                if (way.magnitude < SlamRadius) Combat.Hurt(player, SlamDamage, way.normalized, squash: way.magnitude < 2f);
             }
         }
 
@@ -610,6 +617,7 @@ namespace Boomerogue
     /// <summary>A spore in flight. It bursts against walls, and can be hit to get rid of it.</summary>
     internal sealed class Spore : MonoBehaviour, ITarget
     {
+        private const int Damage = 15;
         private Room room;
         private Model model;
         private Vector2 velocity;
@@ -644,7 +652,7 @@ namespace Boomerogue
             turn += dt * 240f;
             model.Body.localRotation = Quaternion.Euler(turn, turn * 0.6f, 0);
             foreach (var player in Game.Players)
-                if (player != null && ((Vector2)player.transform.position - Position).magnitude < 1.25f && Combat.Hurt(player, velocity.normalized)) { Burst(); return; }
+                if (player != null && ((Vector2)player.transform.position - Position).magnitude < 1.25f && Combat.Hurt(player, Damage, velocity.normalized)) { Burst(); return; }
         }
 
         public void Hit(Blow blow) => Burst();

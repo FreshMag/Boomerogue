@@ -21,6 +21,8 @@ namespace Boomerogue
 
         public Run Run { get; }
         public RoomKind Kind => Run.Kind;
+        /// <summary>Null in the other rooms.</summary>
+        public Hub Hub { get; }
         public Grid Grid { get; }
         public Transform Holder { get; }
         public List<Monster> Monsters { get; } = new List<Monster>();
@@ -37,6 +39,13 @@ namespace Boomerogue
             Holder = new GameObject("Boomerogue Room").transform;
             Grid = new Grid(Game.CurrentLevel);
             PlacePlayers();
+            if (Kind == RoomKind.Hub)
+            {
+                Hub = new Hub(this);
+                exits.Add(new Exit(this, HubMap.Spot("exit"), Vector2.up, RoomKind.Normal, withSign: false));
+                IsClear = true;
+                return;
+            }
             if (Kind == RoomKind.Merchant)
             {
                 shop = new Shop(this);
@@ -48,6 +57,7 @@ namespace Boomerogue
 
         public void Destroy()
         {
+            Hub?.Destroy();
             if (Holder != null) Object.Destroy(Holder.gameObject);
             BoomerogueMod.Instance.Mode.Hud.ClearTags();
         }
@@ -55,7 +65,7 @@ namespace Boomerogue
         /// <summary>The players come in together, from the side opposite the direction they took.</summary>
         private void PlacePlayers()
         {
-            var door = Edge(Run.EntrySide);
+            var door = Kind == RoomKind.Hub ? HubMap.Spot("start") : Edge(Run.EntrySide);
             for (int i = 0; i < Game.Players.Count; i++)
                 playerSpots.Add(Grid.Nearest(door, 2, p => playerSpots.All(other => (other - p).magnitude > 2.8f)));
         }
@@ -188,6 +198,8 @@ namespace Boomerogue
                 var spot = Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 4f) && breakables.All(b => (b.Position - p).magnitude > 2.4f));
                 breakables.Add(Breakable.Place(this, spot, Random.value < 0.55f));
             }
+            if (Kind == RoomKind.Treasure)
+                coins.Add(Coin.Place(this, Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 12f) && breakables.All(b => (b.Position - p).magnitude > 2.4f)), isToken: true));
             // A few coins lying around, in a row.
             int rows = Kind == RoomKind.Treasure ? 4 : Kind == RoomKind.Boss ? 0 : Random.Range(1, 3);
             for (int i = 0; i < rows; i++)
@@ -202,6 +214,11 @@ namespace Boomerogue
         public void DropCoins(Vector2 at, int count)
         {
             for (int i = 0; i < count; i++) coins.Add(Coin.Throw(this, at));
+        }
+
+        public void DropTokens(Vector2 at, int count)
+        {
+            for (int i = 0; i < count; i++) coins.Add(Coin.Throw(this, at, isToken: true));
         }
 
         public void Forget(Coin coin) => coins.Remove(coin);
@@ -220,11 +237,7 @@ namespace Boomerogue
                 spreadTimer = 0.2f;
                 Grid.Spread(Game.Alive.Select(p => (Vector2)p.transform.position));
             }
-            targets.Clear();
-            targets.AddRange(Monsters);
-            targets.AddRange(Spores);
-            targets.AddRange(breakables);
-            combat.Update(targets);
+            combat.Update(Targets());
 
             if (!IsClear)
             {
@@ -234,8 +247,19 @@ namespace Boomerogue
                 return;
             }
             shop?.Update(dt);
+            Hub?.Update(dt);
             foreach (var exit in exits)
                 if (exit.Update(dt)) { Taken = exit; return; }
+        }
+
+        /// <summary>Everything that can be hit right now.</summary>
+        public List<ITarget> Targets()
+        {
+            targets.Clear();
+            targets.AddRange(Monsters);
+            targets.AddRange(Spores);
+            targets.AddRange(breakables);
+            return targets;
         }
 
         private void Clear()

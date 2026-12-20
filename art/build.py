@@ -2,9 +2,10 @@
 
     blender --background --factory-startup --python art/build.py [-- sheet.png]
 
-Writes assets/models/*.obj, assets/palette.png, assets/rig.json, assets/icons/*.png and art/boomerogue.blend.
-With a path after "--" it also renders an overview of all the models there.
+Writes assets/models/*.obj, assets/palette.png, assets/rig.json, assets/isle.json, assets/icons/*.png and art/boomerogue.blend.
+With a path after "--" it also renders an overview of all the models there, and of the Hub next to it.
 """
+import json
 import math
 import os
 import sys
@@ -13,6 +14,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hub
 import kit
 from kit import Part
 
@@ -323,12 +325,16 @@ def spore():
 
 
 for build in (moldling, fly, spitter, beetle, moldking, merchant, stall, pedestal, mystery, heart, wingheart, coin,
-              crate, jar, sign, spore):
+              crate, jar, sign, spore, *hub.MODELS, *hub.PICTURES):
     models[build.__name__] = build()
 models["plank"] = shard("wood2", "wood")
 models["glass"] = shard("jar", "paper")
 
-shown = kit.finish(models, mat)
+pictures = {build.__name__ for build in hub.PICTURES}
+shown = kit.finish(models, mat, skip=pictures)
+with open(os.path.join(kit.ASSETS, "isle.json"), "w", encoding="utf-8", newline="\n") as file:
+    json.dump(hub.ISLE, file)
+    file.write("\n")
 
 # ---------------------------------------------------------------- renders
 
@@ -387,7 +393,8 @@ icons = os.path.join(kit.ASSETS, "icons")
 for name, target, size, direction in (("coin", (0, 0, 0.6), 1.4, (-0.28, 1, -0.12)), ("heart", (0, 0, 1.0), 1.95, (0, 1, -0.1)),
                                       ("wingheart", (0, 0, 1.25), 3.4, (0, 1, -0.1)), ("mystery", (0, 0, 0.82), 2.3, (-0.45, 1, -0.5)),
                                       ("moldling", (0, 0, 1.2), 3.1, (-0.2, 1, -0.25)), ("merchant", (0.05, 0, 1.65), 4.3, (-0.15, 1, -0.15)),
-                                      ("jar", (0, 0, 0.8), 2.2, (0, 1, -0.3)), ("beetle", (0, 0.2, 0.9), 3.5, (-0.25, 1, -0.45)), ("moldking", (0, 0, 1.75), 5.2, (-0.15, 1, -0.2))):
+                                      ("jar", (0, 0, 0.8), 2.2, (0, 1, -0.3)), ("beetle", (0, 0.2, 0.9), 3.5, (-0.25, 1, -0.45)), ("moldking", (0, 0, 1.75), 5.2, (-0.15, 1, -0.2)),
+                                      *hub.ICONS):
     only(name)
     look(target, direction, size)
     render(os.path.join(icons, name + ".png"), 192, 192, True)
@@ -397,7 +404,11 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(kit.HERE, "boomerogue.blend"),
 
 if "--" in sys.argv:
     x, y, row = 0, 0, 0
-    for index, (name, parts) in enumerate(shown.items()):
+    for name, parts in shown.items():
+        if name == "isle" or name in pictures:
+            for obj in parts:
+                obj.hide_render = True
+            continue
         width = {"stall": 8, "moldking": 6.5, "merchant": 6}.get(name, 4.2)
         if x + width > 30:
             x, y = 0, y - 6.5
@@ -405,5 +416,12 @@ if "--" in sys.argv:
             obj.location += Vector((x + width / 2, y, 0))
         x += width
     look((15, y / 2 + 1, 0), (0, 1, -0.95), 32, 80)
-    render(sys.argv[sys.argv.index("--") + 1], 1800, 1100, False)
+    path = sys.argv[sys.argv.index("--") + 1]
+    render(path, 1800, 1100, False)
+    # The Hub, seen more or less as in the game.
+    for name, parts in shown.items():
+        for obj in parts:
+            obj.hide_render = name != "isle"
+    look((0, 3, 0), (0, 0.56, -0.83), 54, 120)
+    render(os.path.splitext(path)[0] + "-hub.png", 1800, 1100, False)
 print("DONE", len(models), "models")

@@ -7,15 +7,17 @@ using Random = UnityEngine.Random;
 
 namespace Boomerogue
 {
-    /// <summary>The Merchant's room: three power-ups on show, a mystery gift, a heart and, when needed, help for a fallen friend.</summary>
+    /// <summary>The Merchant's room: three power-ups on show, a mystery gift, a heart, a token and, when needed, help for a fallen friend.</summary>
     internal sealed class Shop
     {
         /// <summary>The power-ups that are any use against monsters.</summary>
-        private static readonly PowerupType[] powers =
+        public static readonly PowerupType[] Powers =
         {
             PowerupType.MoveFaster, PowerupType.DashThroughWalls, PowerupType.Shield, PowerupType.ExplosiveDisc, PowerupType.MultiDisc,
             PowerupType.TeleportDisc, PowerupType.FireDisc, PowerupType.ExtraDisc, PowerupType.SlimeDisc, PowerupType.ControlledDisc, PowerupType.DrillDisc,
         };
+
+        private const int HeartHealth = 40;
 
         private readonly Room room;
         private readonly List<Offer> offers = new List<Offer>();
@@ -34,7 +36,7 @@ namespace Boomerogue
             merchant = Model.Create("merchant", stall + new Vector2(0, -1.9f), room.Holder, 1f, 3.6f);
             Solid(merchant, new Vector2(3f, 1.6f));
 
-            var shown = powers.Where(p => Game.Players.Any(player => !player.Has(p))).OrderBy(_ => Random.value).Take(3).ToList();
+            var shown = Powers.Where(p => Game.Players.Any(player => !player.Has(p))).OrderBy(_ => Random.value).Take(3).ToList();
             int price = Price(18);
             for (int i = 0; i < shown.Count; i++)
             {
@@ -44,18 +46,19 @@ namespace Boomerogue
                     Powerup.GetPowerupNameString(power), () => price, player => Give(player, power), once: true);
             }
             var fallen = Game.Players.Where(Run.IsOut).ToList();
-            float left = fallen.Count > 0 ? -6.5f : -3.25f;
+            float left = fallen.Count > 0 ? -9.75f : -6.5f;
             Add(new Vector2(left, -6.5f), "mystery", null, new Color32(0xA2, 0x6B, 0xF2, 0xFF), Text.Get("shop.mystery"),
                 () => Price(10) + Run.GiftsBought * 3, GiveRandom);
-            Add(new Vector2(left + 6.5f, -6.5f), "heart", null, Colors.Red, Text.Get("shop.heart"), () => Price(12) + Run.HeartsBought * 4, Heal);
+            Add(new Vector2(left + 6.5f, -6.5f), "heart", null, Colors.Red, Text.Get("shop.heart", HeartHealth), () => Price(12) + Run.HeartsBought * 4, Heal);
+            Add(new Vector2(left + 13f, -6.5f), "token", null, Colors.Token, Text.Get("shop.token"), () => 20 + Run.TokensBought * 5, Exchange);
             if (fallen.Count > 0)
-                Add(new Vector2(6.5f, -6.5f), "wingheart", null, new Color32(0xFF, 0xE0, 0x8A, 0xFF), Text.Get("shop.revive"), () => Price(12), Revive);
+                Add(new Vector2(left + 19.5f, -6.5f), "wingheart", null, new Color32(0xFF, 0xE0, 0x8A, 0xFF), Text.Get("shop.revive"), () => Price(12), Revive);
         }
 
         /// <summary>Prices go up slowly, as the players' income does.</summary>
         private int Price(int start) => Mathf.RoundToInt(start * (1f + 0.04f * (Run.RoomNumber - BoomerogueMod.Instance.MerchantEvery)));
 
-        private static Model Solid(Model model, Vector2 size)
+        internal static Model Solid(Model model, Vector2 size)
         {
             model.gameObject.layer = Layer.Obstacle;
             model.gameObject.AddComponent<BoxCollider2D>().size = size;
@@ -111,7 +114,7 @@ namespace Boomerogue
 
         private static bool GiveRandom(Player player)
         {
-            var missing = powers.Where(p => !player.Has(p)).ToList();
+            var missing = Powers.Where(p => !player.Has(p)).ToList();
             if (missing.Count == 0) { player.Say(Text.Get("shop.already")); return false; }
             if (!Give(player, missing[Random.Range(0, missing.Count)])) return false;
             BoomerogueMod.Instance.Mode.Run.GiftsBought++;
@@ -120,11 +123,18 @@ namespace Boomerogue
 
         private bool Heal(Player player)
         {
-            if (Run.HeartsOf(player) >= Run.MaxHearts) { player.Say(Text.Get("shop.healthy")); return false; }
-            Run.SetHearts(player, Run.HeartsOf(player) + 1);
-            player.numLivesLeft = Run.HeartsOf(player);
+            var hero = Run.HeroOf(player);
+            if (hero.Health >= hero.MaxHealth) { player.Say(Text.Get("shop.healthy")); return false; }
+            hero.Heal(HeartHealth);
             Run.HeartsBought++;
-            BoomerogueMod.Instance.Mode.ShowHearts(player);
+            BoomerogueMod.Instance.Mode.Hud.Pop(player.transform.position, "+" + HeartHealth, Colors.Of(RoomKind.Normal));
+            return true;
+        }
+
+        private bool Exchange(Player player)
+        {
+            Run.TokensBought++;
+            Run.EarnToken();
             return true;
         }
 
@@ -132,12 +142,12 @@ namespace Boomerogue
         {
             var fallen = Game.Players.FirstOrDefault(p => p != null && Run.IsOut(p) && !p.IsAlive());
             if (fallen == null) return false;
-            Run.SetHearts(fallen, 1);
+            Run.HeroOf(fallen).Revive();
             BoomerogueMod.Instance.Mode.BringBack(fallen);
             return true;
         }
 
-        private static AlertBar.PowerupColor Look(PowerupType power) =>
+        internal static AlertBar.PowerupColor Look(PowerupType power) =>
             Game.Manager.alertBars[0].powerupColors.FirstOrDefault(c => c.powerupType == power) ?? new AlertBar.PowerupColor();
 
         /// <summary>One thing for sale, with its pad in front and its price above.</summary>

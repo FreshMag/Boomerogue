@@ -26,6 +26,10 @@ namespace Boomerogue
             Before(typeof(GameManager), "StartRound", nameof(BeforeStartRound));
             Before(typeof(GameManager), "SpawnPlayer", nameof(BeforeSpawnPlayer));
             Before(typeof(Player), "Go", nameof(BeforeGo));
+            Before(typeof(Level), "Init", nameof(BeforeLevelInit));
+            Before(typeof(Player), "Die", nameof(BeforeDie));
+            Before(typeof(HealthBar), "ShowPips", nameof(BeforeShowPips));
+            After(typeof(RewiredController), "Update", nameof(AfterInput));
             After(typeof(Player), "Init", nameof(AfterInit), new[] { typeof(int), typeof(bool), typeof(bool), typeof(bool) });
             Before(typeof(GameManager), "CheckPlayersLeftStanding", nameof(BeforeCheckPlayersLeft));
             After(typeof(GameManager), "AreOpponents", nameof(AfterAreOpponents), new[] { typeof(Actor), typeof(Actor) });
@@ -68,9 +72,42 @@ namespace Boomerogue
         private static void AfterInit(Player __instance, bool respawn)
         {
             if (Run == null || respawn) return;
-            __instance.numLivesLeft = Run.HeartsOf(__instance);
-            var bar = Game.Manager.GetPlayerHealthBar(__instance);
-            if (bar != null) bar.UpdatePips(__instance.numLivesLeft);
+            __instance.numLivesLeft = Hero.SpareLives;
+        }
+
+        private static void BeforeLevelInit(Level __instance)
+        {
+            if (Run != null && Run.Kind == RoomKind.Hub) HubMap.Build(__instance);
+        }
+
+        private static void BeforeDie(Player __instance)
+        {
+            if (Run != null && Game.IsPlaying && __instance.actorState != Actor.ActorState.Dead) Run.HeroOf(__instance).BeforeDeath();
+        }
+
+        /// <summary>The game's own hearts over the characters don't mean anything here.</summary>
+        private static bool BeforeShowPips() => Run == null;
+
+        /// <summary>The buttons have just been read: some are for spells or conversations instead of the character.</summary>
+        private static void AfterInput(RewiredController __instance)
+        {
+            if (Run == null || Room == null || !Game.IsPlaying) return;
+            var input = __instance.playerInput;
+            var player = __instance.GetComponent<Player>();
+            if (player == null || Run.IsOut(player)) return;
+            if (Room.Hub != null && Room.Hub.Listen(player))
+            {
+                input.inputMove = Vector2.zero;
+                input.inputDash = input.inputAttack = input.inputThrow = input.inputThrowHeld = input.inputWave = false;
+                return;
+            }
+            for (int i = 0; i < SpellBook.Slots; i++)
+            {
+                if (!BoomerogueMod.Instance.SpellKeys[i].WasPressed(player)) continue;
+                // In the game the shoulder buttons dash too.
+                input.inputDash = false;
+                Run.HeroOf(player).Spells.Cast(i);
+            }
         }
 
         /// <summary>Nobody wins by being the last one standing.</summary>
@@ -82,7 +119,7 @@ namespace Boomerogue
             if (Run != null && actor1 is Player && actor2 is Player) __result = false;
         }
 
-        /// <summary>The players' own explosions only hurt monsters: with three hearts each, they'd be more of a trap than a power-up.</summary>
+        /// <summary>The players' own explosions only hurt monsters: with health that has to last the whole run, they'd be more of a trap than a power-up.</summary>
         private static bool BeforeStay(Collider2D collider) =>
             Run == null || !(collider.CompareTag("Explosion") || collider.CompareTag("ExplosionFire") || collider.CompareTag("ExplosionFreeze"));
 
@@ -104,12 +141,12 @@ namespace Boomerogue
             __result = new Vector3(spot.x, spot.y, __result.z);
         }
 
-        /// <summary>"Ready, go!" only in the first room; then the name of the room, without stopping.</summary>
+        /// <summary>"Ready, go!" only in the first room; elsewhere the name of the place, without stopping.</summary>
         private static bool BeforeRoundTitles(UIMenuRoundTitles __instance)
         {
             if (Run == null || Run.RoomNumber == 1) return true;
             string kind = Run.Kind.ToString().ToLowerInvariant();
-            Mode.Hud.Announce(Run.Kind == RoomKind.Merchant ? Text.Get("merchant") : Text.Get("room", Run.RoomNumber), Text.Get("intro." + kind));
+            Mode.Hud.Announce(Hud.TitleOf(Run), Text.Get("intro." + kind));
             __instance.OnTitleSequenceComplete();
             return false;
         }

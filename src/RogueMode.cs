@@ -6,7 +6,7 @@ namespace Boomerogue
 {
     /// <summary>
     /// The mode itself. Each room is a round of the game's deathmatch that nobody wins: the players are on the same side,
-    /// and the next round starts when they take an exit.
+    /// and the next round starts when they take an exit. The first one is the Hub.
     /// </summary>
     internal sealed class RogueMode : GameMode
     {
@@ -30,7 +30,8 @@ namespace Boomerogue
 
         public override void ConfigureRules(MatchSettings rules)
         {
-            rules.playersHaveLives = mod.Hearts;
+            // Health is counted by the heroes; the game only needs to know that players can come back.
+            rules.playersHaveLives = Hero.SpareLives;
             rules.availablePowerups = PowerupType.None;
             rules.includeTutorial = false;
             rules.friendlyFire = false;
@@ -50,8 +51,8 @@ namespace Boomerogue
 
         private void NewRun()
         {
-            bestBefore = mod.BestRoom;
             Run = new Run();
+            bestBefore = Run.BestRoom;
             isOver = isLeaving = false;
             overTimer = 0f;
         }
@@ -73,8 +74,8 @@ namespace Boomerogue
             Room?.Destroy();
             Room = null;
             isLeaving = false;
-            Room = new Room(Run);
             Hud.HideGameOver();
+            Room = new Room(Run);
             foreach (var player in Game.Players)
             {
                 if (Run.IsOut(player))
@@ -84,6 +85,7 @@ namespace Boomerogue
                     player.gameObject.SetActive(false);
                     continue;
                 }
+                Run.HeroOf(player).EnterRoom();
                 var spot = Room.SpotFor(player);
                 player.transform.position = new Vector3(spot.x, spot.y, Actor.zPos);
                 player.interpolatedTransform.ForgetPreviousTransforms();
@@ -93,8 +95,7 @@ namespace Boomerogue
         public override void OnUpdate()
         {
             if (Run == null || Room == null || isLeaving) return;
-            // The game counts the lives; here they're kept for the next room.
-            foreach (var player in Game.Players) Run.SetHearts(player, player.numLivesLeft);
+            foreach (var player in Game.Players) Run.HeroOf(player).Update();
             if (isOver) { GameOver(); return; }
             if (Game.Players.All(p => Run.IsOut(p) && !p.IsAlive()))
             {
@@ -129,12 +130,12 @@ namespace Boomerogue
             {
                 var buttons = player.GetComponent<RewiredController>()?.rewiredPlayer;
                 if (buttons == null) continue;
-                if (buttons.GetButtonDown(AttackButton)) { Retry(); return; }
+                if (buttons.GetButtonDown(AttackButton)) { BackToHub(); return; }
                 if (buttons.GetButtonDown(DashButton)) { Quit(); return; }
             }
         }
 
-        private void Retry()
+        private void BackToHub()
         {
             BoomerogueMod.Sound("ui/submit");
             NewRun();
@@ -142,7 +143,7 @@ namespace Boomerogue
             {
                 player.ClearPowerups();
                 player.StopShield();
-                player.numLivesLeft = Run.MaxHearts;
+                player.numLivesLeft = Hero.SpareLives;
             }
             NextRound();
         }
@@ -158,18 +159,8 @@ namespace Boomerogue
         public void BringBack(Player player)
         {
             player.gameObject.SetActive(true);
-            player.numLivesLeft = Run.HeartsOf(player);
+            player.numLivesLeft = Hero.SpareLives;
             Game.Manager.RespawnPlayer(player, 0.1f);
-        }
-
-        /// <summary>The game's own hearts over a character's head, for a moment.</summary>
-        public void ShowHearts(Player player)
-        {
-            var bar = Game.Manager.GetPlayerHealthBar(player);
-            if (bar == null) return;
-            bar.UpdatePips(player.numLivesLeft);
-            bar.ShowPips();
-            DG.Tweening.DOVirtual.DelayedCall(1.5f, () => { if (bar != null) bar.HidePips(0.2f); });
         }
     }
 }

@@ -33,6 +33,13 @@ PALETTE = {
     "spore": ("F08CC8", "B0468F"), "sporelight": ("FFD3EE", "F5A3D6"), "box": ("8C6BE8", "5A3FB5"),
     "ribbon": ("FFD95A", "F0A93A"), "leaf": ("8ED36B", "4E9A53"), "stone": ("A9A5E0", "6E6BB0"),
     "cheek": ("FFA9A0", "F28A86"), "hair": ("6B4A3A", "46302B"), "paper": ("FFF4DC", "E8D3AE"),
+    "icing": ("F9B9CC", "E58AAA"), "icing2": ("FFD6E1", "F3B1C6"), "biscuit": ("E8B673", "A8693C"),
+    "biscuit2": ("F3CF94", "C98F56"), "choco": ("8A5442", "4F2C28"), "choco2": ("B0745A", "774436"),
+    "mint": ("BFF2DA", "6CC7A6"), "candyred": ("FF6B7F", "CF3560"), "candyblue": ("7CC9F5", "3C7FC9"),
+    "lime": ("C6EC6E", "7DB33F"), "lilac": ("CFB4F7", "8E6CD0"), "sugar": ("FFFFFF", "F3DFEA"),
+    "silver": ("F1F1FA", "B4B2CF"), "felt": ("5FC08A", "2F8465"), "token": ("B98CF5", "6C43C4"),
+    "foam": ("E2FBFF", "C4F0FA"), "glass": ("D8F4FF", "9FD3F0"), "night": ("5C5FB0", "33356F"),
+    "sun": ("FFF3B0", "FFC94D"), "orange": ("FFB35C", "E57A2E"),
 }
 NAMES = list(PALETTE)
 COLUMNS = 8
@@ -247,15 +254,49 @@ class Part:
         return self
 
 
-def finish(models, mat):
-    """Turns the parts into objects, exports one OBJ per part and the pivots to rig.json."""
+    def island(self, points, top, side, drip, deep=5.0):
+        """A piece of land: flat in z = 0, with icing that drips over steep sides. Points go around counterclockwise."""
+        self._add(lambda bm: self._skin(bm, points, [(-0.9, 0), (-0.35, -0.05), (0, -0.28), (0.12, lambda i: -0.6 - drip(i)),
+                                                     (-0.05, lambda i: -0.8 - drip(i))], True), top, gradient=False)
+        self._add(lambda bm: self._skin(bm, points, [(-0.1, -0.5), (0, -1.0), (-0.12, -1.9), (-0.5, -deep)], False), side)
+        return self
+
+    def band(self, points, inner, outer, z, color):
+        """A flat strip that follows an outline, like foam around an island."""
+        return self._add(lambda bm: self._skin(bm, points, [(inner, z), (outer, z)], False), color, gradient=False)
+
+    @staticmethod
+    def _skin(bm, points, rows, close):
+        """Joins copies of an outline, each one (distance outwards, height); both can depend on the point's index."""
+        count = len(points)
+        flat = [Vector(p) for p in points]
+        rings = []
+        for out, z in rows:
+            ring = []
+            for i in range(count):
+                along = (flat[(i + 1) % count] - flat[i - 1]).normalized()
+                at = flat[i] + Vector((along.y, -along.x)) * (out(i) if callable(out) else out)
+                ring.append(bm.verts.new((at.x, at.y, z(i) if callable(z) else z)))
+            rings.append(ring)
+        for high, low in zip(rings, rings[1:]):
+            for i in range(count):
+                j = (i + 1) % count
+                bm.faces.new((high[i], low[i], low[j], high[j]))
+        if close:
+            bm.faces.new(rings[0])
+        return [v for ring in rings for v in ring]
+
+
+def finish(models, mat, skip=()):
+    """Turns the parts into objects, exports one OBJ per part and the pivots to rig.json. The models to skip are only for icons."""
     rig, shown = {}, {}
     folder = os.path.join(ASSETS, "models")
     os.makedirs(folder, exist_ok=True)
     for old in os.listdir(folder):
         os.remove(os.path.join(folder, old))
     for model, parts in models.items():
-        rig[model] = {}
+        if model not in skip:
+            rig[model] = {}
         collection = bpy.data.collections.new(model)
         bpy.context.scene.collection.children.link(collection)
         shown[model] = []
@@ -267,6 +308,10 @@ def finish(models, mat):
             mesh.materials.append(mat)
             obj = bpy.data.objects.new(mesh.name, mesh)
             collection.objects.link(obj)
+            shown[model].append(obj)
+            if model in skip:
+                obj.location = part.pivot
+                continue
             bpy.ops.object.select_all(action="DESELECT")
             obj.select_set(True)
             bpy.context.view_layer.objects.active = obj
@@ -276,7 +321,6 @@ def finish(models, mat):
             obj.location = part.pivot
             # Blender (x, y, z) is (-x, z, -y) in the game, see Smile's ObjMesh.
             rig[model][name] = [round(v, 4) for v in (-part.pivot.x, part.pivot.z, -part.pivot.y)]
-            shown[model].append(obj)
     with open(os.path.join(ASSETS, "rig.json"), "w", encoding="utf-8", newline="\n") as file:
         json.dump(rig, file, indent=1)
         file.write("\n")

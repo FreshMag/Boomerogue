@@ -3,29 +3,30 @@ using UnityEngine;
 
 namespace Boomerogue
 {
-    /// <summary>A coin: hops out of something, then flies to the first player who gets close.</summary>
+    /// <summary>A coin or a token: hops out of something, then flies to the first player who gets close.</summary>
     internal sealed class Coin : MonoBehaviour
     {
         private Room room;
         private Model model;
         private Vector2 position, velocity;
         private float age, height, rise, pull;
-        private bool wanted;
+        private bool wanted, isToken;
 
-        public static Coin Place(Room room, Vector2 at)
+        public static Coin Place(Room room, Vector2 at, bool isToken = false)
         {
-            var model = Model.Create("coin", at, room.Holder, 0.95f, 1.2f);
+            var model = Model.Create(isToken ? "token" : "coin", at, room.Holder, isToken ? 1.35f : 0.95f, isToken ? 1.7f : 1.2f);
             var coin = model.gameObject.AddComponent<Coin>();
             coin.room = room;
             coin.model = model;
             coin.position = at;
+            coin.isToken = isToken;
             coin.age = 1f + Random.value;
             return coin;
         }
 
-        public static Coin Throw(Room room, Vector2 from)
+        public static Coin Throw(Room room, Vector2 from, bool isToken = false)
         {
-            var coin = Place(room, from);
+            var coin = Place(room, from, isToken);
             coin.age = 0f;
             coin.velocity = Random.insideUnitCircle.normalized * Random.Range(2f, 6f);
             coin.height = 0.8f;
@@ -52,10 +53,11 @@ namespace Boomerogue
                 velocity = way.normalized * Mathf.Min(34f, 5f + pull);
                 if (way.magnitude < 1f + velocity.magnitude * dt)
                 {
-                    room.Run.Earn(1);
+                    if (isToken) room.Run.EarnToken();
+                    else room.Run.Earn(room.Run.HeroOf(target).CoinsFor(1));
                     room.Forget(this);
-                    BoomerogueMod.Sound("ui/add_point");
-                    Game.Particles.PlayPFX(PFXType.SparkleBurst, new Vector3(position.x, position.y, -1.5f), new Color32(0xFF, 0xC8, 0x2E, 0xFF));
+                    BoomerogueMod.Sound(isToken ? "ui/unlock_item" : "ui/add_point");
+                    Game.Particles.PlayPFX(PFXType.SparkleBurst, new Vector3(position.x, position.y, -1.5f), isToken ? Colors.Token : Colors.Gold);
                     Destroy(gameObject);
                     return;
                 }
@@ -213,29 +215,33 @@ namespace Boomerogue
         public Vector2 Direction { get; }
         public RoomKind Leads { get; }
 
-        public Exit(Room room, Vector2 at, Vector2 direction, RoomKind leads)
+        public Exit(Room room, Vector2 at, Vector2 direction, RoomKind leads, bool withSign = true)
         {
             Direction = direction;
             Leads = leads;
             pad = new Pad(room.Holder, at, 2.6f, 1.4f, Colors.Of(leads));
-            var beside = new Vector2(direction.y, -direction.x);
-            sign = Model.Create("sign", room.Grid.Nearest(at + beside * 3.2f), room.Holder, 1.25f, 1.6f);
-            sign.Face(direction);
-            BoomerogueMod.Instance.Mode.Hud.Tag(at, 3.4f, Text.Get("exit." + leads.ToString().ToLowerInvariant()), Colors.IconOf(leads), Colors.Of(leads), sticky: true);
+            if (withSign)
+            {
+                var beside = new Vector2(direction.y, -direction.x);
+                sign = Model.Create("sign", room.Grid.Nearest(at + beside * 3.2f), room.Holder, 1.25f, 1.6f);
+                sign.Face(direction);
+            }
+            BoomerogueMod.Instance.Mode.Hud.Tag(at, 3.4f, Text.Get("exit." + (withSign ? leads.ToString().ToLowerInvariant() : "start")), withSign ? Colors.IconOf(leads) : null, Colors.Of(leads), sticky: true);
             Game.Particles.PlayPFX(PFXType.SparkleBurst, new Vector3(at.x, at.y, -1f), Colors.Of(leads));
         }
 
         public bool Update(float dt)
         {
             age += dt;
-            sign.Body.localScale = Vector3.one * Mathf.Min(1f, age * 3f);
+            if (sign != null) sign.Body.localScale = Vector3.one * Mathf.Min(1f, age * 3f);
             return pad.Update(dt, together: true);
         }
     }
 
     internal static class Colors
     {
-        public static readonly Color32 Gold = new Color32(0xFF, 0xC8, 0x2E, 0xFF), Red = new Color32(0xFF, 0x4D, 0x5E, 0xFF);
+        public static readonly Color32 Gold = new Color32(0xFF, 0xC8, 0x2E, 0xFF), Red = new Color32(0xFF, 0x4D, 0x5E, 0xFF),
+            Token = new Color32(0xB9, 0x8C, 0xF5, 0xFF), Shield = new Color32(0x7F, 0xD4, 0xFF, 0xFF);
 
         public static Color Of(RoomKind kind)
         {
