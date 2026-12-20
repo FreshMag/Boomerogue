@@ -50,7 +50,7 @@ namespace Boomerogue
         private readonly Run run;
         /// <summary>Those that count for this run; before leaving the Hub, the ones waiting in the save.</summary>
         private List<Upgrade> boosts;
-        private float extraCoins;
+        private float extraCoins, immune, regeneration, healed;
 
         public Player Player { get; }
         public CharacterSave Save { get; }
@@ -58,6 +58,9 @@ namespace Boomerogue
         public int Health { get; private set; }
         public int Shield { get; private set; }
         public bool IsOut => Health <= 0;
+        /// <summary>Nothing can hurt them.</summary>
+        public bool IsImmune => immune > 0f;
+        public bool Has(TalentKind talent) => Save.Equipped.Contains(talent);
 
         public Hero(Run run, Player player)
         {
@@ -99,11 +102,69 @@ namespace Boomerogue
         /// <summary>The shield comes back in every room; health doesn't.</summary>
         public void EnterRoom()
         {
+            immune = 0f;
             if (run.Kind == RoomKind.Hub) Refill();
             else Shield = MaxShield;
         }
 
-        public void Heal(int amount) => Health = Mathf.Min(MaxHealth, Health + amount);
+        public void Heal(int amount)
+        {
+            int felt = Mathf.Min(MaxHealth - Health, amount);
+            if (felt <= 0) return;
+            Health += felt;
+            BoomerogueMod.Instance.Mode.Hud.Pop(Player.transform.position, "+" + felt, Colors.Of(RoomKind.Normal));
+        }
+
+        /// <summary>Health that comes back little by little.</summary>
+        public void Regenerate(float seconds) => regeneration = Mathf.Max(regeneration, seconds);
+
+        /// <summary>Makes the player immune to everything for a while.</summary>
+        public void Protect(float seconds)
+        {
+            immune = Mathf.Max(immune, seconds);
+            if (Player.isOnFire) Player.ToggleFire(false, true);
+            BoomerogueMod.Sound("powerups/shield_on", Player.transform.position);
+            Bubble.Show(BoomerogueMod.Instance.Mode.Room, this);
+        }
+
+        private void UpdateSpells(float dt)
+        {
+            Spells.Update(dt);
+            if (immune > 0f && (immune -= dt) <= 0f) BoomerogueMod.Sound("powerups/shield_off", Player.transform.position);
+            if (regeneration <= 0f || !Player.IsAlive()) return;
+            regeneration -= dt;
+            healed += dt;
+            if (healed < 1f) return;
+            healed -= 1f;
+            Heal(Mathf.CeilToInt(MaxHealth * RegenPart));
+        }
+
+        /// <summary>The shine around an immune player. It blinks when it's about to end.</summary>
+        private sealed class Bubble : MonoBehaviour
+        {
+            private Hero hero;
+            private SpriteRenderer ring, fill;
+
+            public static void Show(Room room, Hero hero)
+            {
+                var bubble = new GameObject("Bubble").AddComponent<Bubble>();
+                bubble.transform.SetParent(room.Holder, false);
+                bubble.hero = hero;
+                var color = Spell.All[SpellKind.Immunity].Color;
+                bubble.ring = Art.Flat(BoomerogueMod.Instance.Art.Ring, bubble.transform, color, 4.4f, 0f, 13);
+                bubble.fill = Art.Flat(BoomerogueMod.Instance.Art.Dot, bubble.transform, new Color(color.r, color.g, color.b, 0.28f), 4.4f, 0f, 12);
+                bubble.LateUpdate();
+            }
+
+            private void LateUpdate()
+            {
+                if (hero.Player == null || !hero.IsImmune) { Destroy(gameObject); return; }
+                var at = hero.Player.transform.position;
+                transform.position = new Vector3(at.x, at.y, -2.2f);
+                transform.localScale = Vector3.one * (1f + 0.05f * Mathf.Sin(Time.time * 7f));
+                ring.enabled = fill.enabled = hero.immune > 1f || hero.immune % 0.25f > 0.1f;
+            }
+        }
 
         /// <summary>The coins this player gets for one picked up: the fractions are kept for the next ones.</summary>
         public int CoinsFor(int coins)
@@ -117,7 +178,7 @@ namespace Boomerogue
         /// <summary>Takes the blow off the shield first, then off the health.</summary>
         private void Lose(int amount)
         {
-            if (run.Kind == RoomKind.Hub) return;
+            if (run.Kind == RoomKind.Hub || IsImmune) return;
             int felt = Mathf.Max(1, Mathf.RoundToInt(amount * (1f - Resistance))), stopped = Mathf.Min(Shield, felt);
             Shield -= stopped;
             Health = Mathf.Max(0, Health - (felt - stopped));
@@ -129,7 +190,7 @@ namespace Boomerogue
         /// <summary>A monster got the player. Returns false if it missed.</summary>
         public bool Hurt(int amount, Vector2 direction, bool squash = false)
         {
-            if (!Player.IsAlive() || Player.IsDashing || Player.IsInvulnerable || Player.isSpawningIn || !Game.IsPlaying) return false;
+            if (!Player.IsAlive() || Player.IsDashing || Player.IsInvulnerable || Player.isSpawningIn || IsImmune || !Game.IsPlaying) return false;
             if (Player.IsShielded)
             {
                 Player.ShieldTakesDamage();
@@ -170,7 +231,7 @@ namespace Boomerogue
 
         public void Update()
         {
-            Spells.Update(Time.unscaledDeltaTime);
+            UpdateSpells(Time.unscaledDeltaTime);
             if (!Player.isOnFire || !Player.IsAlive()) { burning = 0f; return; }
             // In the game fire always defeats; here it hurts for a while, then goes out.
             Player.burnTimer = 0f;
@@ -197,7 +258,7 @@ namespace Boomerogue
         /// <summary>What the game needs to see to bring a player back after a fall.</summary>
         public const int SpareLives = 2;
         private const int FallDamage = 25, BurnDamage = 6;
-        private const float BurnPause = 0.6f;
+        private const float BurnPause = 0.6f, RegenPart = 0.05f;
         private float burning;
     }
 }

@@ -13,7 +13,7 @@ namespace Boomerogue
         void Hit(Blow blow);
     }
 
-    internal enum BlowKind { Disc, Melee, Punch, Explosion, Beam }
+    internal enum BlowKind { Disc, Melee, Punch, Explosion, Spell }
 
     internal sealed class Blow
     {

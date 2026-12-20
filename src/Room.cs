@@ -11,12 +11,12 @@ namespace Boomerogue
         private readonly Combat combat = new Combat();
         private readonly List<ITarget> targets = new List<ITarget>();
         private readonly List<Breakable> breakables = new List<Breakable>();
-        private readonly List<Coin> coins = new List<Coin>();
         private readonly List<Exit> exits = new List<Exit>();
         private readonly Queue<List<MonsterKind>> waves = new Queue<List<MonsterKind>>();
         private readonly Queue<MonsterKind> arriving = new Queue<MonsterKind>();
         private readonly List<Vector2> playerSpots = new List<Vector2>();
         private readonly Shop shop;
+        private readonly Chest chest;
         private float spawnTimer = 0.4f, spreadTimer, clearTimer;
 
         public Run Run { get; }
@@ -49,6 +49,11 @@ namespace Boomerogue
             if (Kind == RoomKind.Merchant)
             {
                 shop = new Shop(this);
+                return;
+            }
+            if (Kind == RoomKind.Treasure)
+            {
+                chest = Chest.Place(this, Grid.Nearest(Grid.Center, 3));
                 return;
             }
             PlanWaves();
@@ -95,7 +100,7 @@ namespace Boomerogue
             int threat = Run.Threat;
             float budget = (3.5f + threat * 1.3f) * (1f + 0.45f * (Run.PlayerCount - 1));
             if (Kind == RoomKind.Danger) budget *= 1.5f;
-            if (Kind == RoomKind.Treasure) budget *= 0.6f;
+            if (Kind == RoomKind.Loot) budget *= 0.6f;
             var kinds = new List<(MonsterKind Kind, float Cost, float Weight)> { (MonsterKind.Moldling, 1f, 5f) };
             if (threat >= 2) kinds.Add((MonsterKind.Fly, 1.5f, 3f));
             if (threat >= 3) kinds.Add((MonsterKind.Spitter, 2f, 2f));
@@ -149,13 +154,13 @@ namespace Boomerogue
             foreach (var spore in Spores.ToArray()) spore.Burst();
         }
 
-        public Player NearestPlayer(Vector2 from)
+        public Player NearestPlayer(Vector2 from, System.Func<Player, bool> which = null)
         {
             Player nearest = null;
             float best = float.MaxValue;
             foreach (var player in Game.Players)
             {
-                if (player == null || !player.IsAlive()) continue;
+                if (player == null || !player.IsAlive() || (which != null && !which(player))) continue;
                 float distance = ((Vector2)player.transform.position - from).sqrMagnitude;
                 if (distance >= best) continue;
                 best = distance;
@@ -192,36 +197,35 @@ namespace Boomerogue
 
         private void PlaceThings()
         {
-            int count = Kind == RoomKind.Treasure ? Random.Range(9, 13) : Kind == RoomKind.Boss ? 2 : Random.Range(3, 7);
+            int count = Kind == RoomKind.Loot ? Random.Range(9, 13) : Kind == RoomKind.Boss ? 2 : Random.Range(3, 7);
             for (int i = 0; i < count; i++)
             {
                 var spot = Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 4f) && breakables.All(b => (b.Position - p).magnitude > 2.4f));
                 breakables.Add(Breakable.Place(this, spot, Random.value < 0.55f));
             }
-            if (Kind == RoomKind.Treasure)
-                coins.Add(Coin.Place(this, Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 12f) && breakables.All(b => (b.Position - p).magnitude > 2.4f)), isToken: true));
+            if (Kind == RoomKind.Loot)
+                Coin.Place(this, Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 12f) && breakables.All(b => (b.Position - p).magnitude > 2.4f)), isToken: true);
             // A few coins lying around, in a row.
-            int rows = Kind == RoomKind.Treasure ? 4 : Kind == RoomKind.Boss ? 0 : Random.Range(1, 3);
+            int rows = Kind == RoomKind.Loot ? 4 : Kind == RoomKind.Boss ? 0 : Random.Range(1, 3);
             for (int i = 0; i < rows; i++)
             {
                 var start = Grid.Random(2, p => playerSpots.All(s => (s - p).magnitude > 6f));
                 var step = (Vector2)(Quaternion.Euler(0, 0, Random.Range(0, 4) * 45f) * Vector2.right) * 1.8f;
                 for (int n = 0; n < 4; n++)
-                    if (Grid.IsOpen(start + step * n) && Grid.RoomAt(start + step * n) > 0) coins.Add(Coin.Place(this, start + step * n));
+                    if (Grid.IsOpen(start + step * n) && Grid.RoomAt(start + step * n) > 0) Coin.Place(this, start + step * n);
             }
         }
 
         public void DropCoins(Vector2 at, int count)
         {
-            for (int i = 0; i < count; i++) coins.Add(Coin.Throw(this, at));
+            for (int i = 0; i < count; i++) Coin.Throw(this, at);
         }
 
         public void DropTokens(Vector2 at, int count)
         {
-            for (int i = 0; i < count; i++) coins.Add(Coin.Throw(this, at, isToken: true));
+            for (int i = 0; i < count; i++) Coin.Throw(this, at, isToken: true);
         }
 
-        public void Forget(Coin coin) => coins.Remove(coin);
         public void Forget(Breakable thing) => breakables.Remove(thing);
 
         // Round by round
@@ -241,8 +245,8 @@ namespace Boomerogue
 
             if (!IsClear)
             {
-                if (Kind != RoomKind.Merchant) SpawnMonsters(dt);
-                if (MonstersLeft > 0) clearTimer = 0.7f;
+                SpawnMonsters(dt);
+                if (MonstersLeft > 0 || (chest != null && !chest.IsDone)) clearTimer = 0.7f;
                 else if ((clearTimer -= dt) <= 0f) Clear();
                 return;
             }
@@ -259,6 +263,7 @@ namespace Boomerogue
             targets.AddRange(Monsters);
             targets.AddRange(Spores);
             targets.AddRange(breakables);
+            if (chest != null) targets.Add(chest);
             return targets;
         }
 
@@ -266,9 +271,8 @@ namespace Boomerogue
         {
             IsClear = true;
             foreach (var spore in Spores.ToArray()) spore.Burst();
-            foreach (var coin in coins) coin.Collect();
             OpenExits();
-            if (Kind == RoomKind.Merchant) return;
+            if (Kind == RoomKind.Merchant || Kind == RoomKind.Treasure) return;
             BoomerogueMod.Sound("ui/progress_complete");
             BoomerogueMod.Instance.Mode.Hud.Announce(Text.Get("clear"), Text.Get("clear.help"));
         }

@@ -55,6 +55,8 @@ namespace Boomerogue
             monster.Scale(0f);
             monster.Puff(PFXType.CloudPuff);
             BoomerogueMod.Sound("combat/spawnin_whoosh", position);
+            // The camera keeps monsters in view as if they were players.
+            Game.View.AddCameraTarget(monster.transform, 1f, 0.6f);
             return monster;
         }
 
@@ -89,7 +91,11 @@ namespace Boomerogue
                     push = Vector2.MoveTowards(push, Vector2.zero, 60f * dt);
                 }
                 if (frozen <= 0f && stunned <= 0f) Think(dt);
-                if (!Flies && Height < 0.1f && Game.Levels.IsPointOnHazard(Position)) { Fall(); return; }
+                if (!Flies && Height < 0.1f && Game.Levels.IsPointOnHazard(Position))
+                {
+                    Fall(dt);
+                    if (dead) return;
+                }
                 TouchPlayers();
             }
             transform.position = Position;
@@ -139,11 +145,11 @@ namespace Boomerogue
             burner = by;
         }
 
-        private void Freeze()
+        private void Freeze(float seconds = 2.5f)
         {
             bool king = this is MoldKing;
-            frozen = king ? 0.8f : 2.5f;
-            thawed = king ? 6f : 4.5f;
+            frozen = king ? seconds / 3f : seconds;
+            thawed = king ? 6f : seconds + 2f;
             BoomerogueMod.Sound("powerups/ice_freeze", Position);
         }
 
@@ -160,7 +166,7 @@ namespace Boomerogue
                 else if (blow.By != null) blow.By.StartPushback(-blow.Direction * 0.8f, 0.12f);
                 return;
             }
-            push = blow.Direction * ((blow.Kind == BlowKind.Punch ? 26f : blow.Kind == BlowKind.Explosion || blow.Kind == BlowKind.Beam ? 22f : 14f) / Weight);
+            push = blow.Direction * ((blow.Kind == BlowKind.Punch ? 26f : blow.Kind == BlowKind.Explosion || blow.Kind == BlowKind.Spell ? 22f : 14f) / Weight);
             if (blow.Kind == BlowKind.Punch)
             {
                 Stun(1f / Weight);
@@ -168,11 +174,13 @@ namespace Boomerogue
                 return;
             }
             if (blow.Fire) Burn(blow.By);
-            if (blow.Ice && thawed <= 0f) Freeze();
+            if (blow.Ice && blow.Kind == BlowKind.Spell) Freeze(4f);
+            else if (blow.Ice && thawed <= 0f) Freeze();
             Damage(blow.Damage, blow.By);
+            if (blow.By != null && Room.Run.HeroOf(blow.By).Has(TalentKind.Ricochet)) Ricochet.Spread(Room, this, blow.Damage, blow.By);
         }
 
-        private void Damage(int amount, Player by)
+        public void Damage(int amount, Player by)
         {
             Health -= amount;
             flash = 0.09f;
@@ -182,7 +190,7 @@ namespace Boomerogue
             Defeat(by);
         }
 
-        private void Fall()
+        protected virtual void Fall(float dt)
         {
             BoomerogueMod.Sound("death/outofbounds", Position);
             Defeat(null);
@@ -192,6 +200,7 @@ namespace Boomerogue
         {
             if (dead) return;
             dead = true;
+            Game.View.RemoveCameraTarget(transform, 1f);
             Puff(PFXType.CloudPuff);
             Room.Run.CountKill(by);
             OnDefeated();
@@ -504,8 +513,10 @@ namespace Boomerogue
             Radius = 2.2f;
             Speed = 4.2f;
             Color = new Color32(0x8E, 0x5B, 0xD6, 0xFF);
-            Game.View.AddCameraTarget(transform, 0.5f);
         }
+
+        /// <summary>Too big for holes and pools: it climbs back, or the fight would be over at once.</summary>
+        protected override void Fall(float dt) => Position = Vector2.MoveTowards(Position, Room.Grid.Nearest(Position), 12f * dt);
 
         private void Go(State next, float seconds) { state = next; timer = seconds; }
         private void Walk() => Go(State.Walk, Random.Range(1.4f, 2.2f));
@@ -587,8 +598,9 @@ namespace Boomerogue
         protected override void OnDefeated()
         {
             if (mark != null) Destroy(mark.gameObject);
-            Game.View.RemoveCameraTarget(transform);
             Game.View.Shake(0.8f, 0.6f);
+            // Once the players have every talent, more tokens.
+            if (!Finds.Talent(Room, Position)) Room.DropTokens(Position, 3);
             // Its court goes with it.
             Room.DefeatAll();
         }

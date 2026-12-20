@@ -3,24 +3,27 @@ using UnityEngine;
 
 namespace Boomerogue
 {
-    /// <summary>A coin or a token: hops out of something, then flies to the first player who gets close.</summary>
+    /// <summary>A coin or a token: hops out of something and stays on the ground for a while, until somebody walks over it.</summary>
     internal sealed class Coin : MonoBehaviour
     {
+        private const float HopTime = 0.55f, PickUp = 1.7f, BlinkTime = 3f;
         private Room room;
         private Model model;
-        private Vector2 position, velocity;
-        private float age, height, rise, pull;
-        private bool wanted, isToken;
+        private Vector2 position, from, to;
+        private float age, life, height, rise, pull;
+        private bool isToken, isThrown;
 
+        /// <summary>One that's already on the ground when the players come in. It lasts longer: they have to get there first.</summary>
         public static Coin Place(Room room, Vector2 at, bool isToken = false)
         {
             var model = Model.Create(isToken ? "token" : "coin", at, room.Holder, isToken ? 1.35f : 0.95f, isToken ? 1.7f : 1.2f);
             var coin = model.gameObject.AddComponent<Coin>();
             coin.room = room;
             coin.model = model;
-            coin.position = at;
+            coin.position = coin.from = coin.to = at;
             coin.isToken = isToken;
-            coin.age = 1f + Random.value;
+            coin.age = HopTime + Random.value;
+            coin.life = isToken ? 45f : 30f;
             return coin;
         }
 
@@ -28,45 +31,71 @@ namespace Boomerogue
         {
             var coin = Place(room, from, isToken);
             coin.age = 0f;
-            coin.velocity = Random.insideUnitCircle.normalized * Random.Range(2f, 6f);
+            coin.life = isToken ? 16f : 10f;
+            coin.isThrown = true;
             coin.height = 0.8f;
             coin.rise = Random.Range(8f, 12f);
+            coin.to = Landing(room.Grid, from);
             return coin;
         }
 
-        /// <summary>From now on it goes to a player from anywhere on the map.</summary>
-        public void Collect() => wanted = true;
+        /// <summary>Somewhere near, where the players can get to.</summary>
+        private static Vector2 Landing(Grid grid, Vector2 from)
+        {
+            for (int tries = 0; tries < 8; tries++)
+            {
+                var spot = from + Random.insideUnitCircle.normalized * Random.Range(1f, 3.4f);
+                if (grid.IsOpen(spot) && grid.RoomAt(spot) > 0 && grid.IsStraight(from, spot, 0.3f)) return spot;
+            }
+            return grid.Nearest(from) + Random.insideUnitCircle * 0.5f;
+        }
 
         private void Update()
         {
             if (!Game.IsPlaying) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             age += dt;
+            life -= dt;
+            if (life <= 0f)
+            {
+                Game.Particles.PlayPFX(PFXType.CloudPuffMini, new Vector3(position.x, position.y, -1f));
+                Destroy(gameObject);
+                return;
+            }
             rise -= 32f * dt;
             height += rise * dt;
-            if (height < 0f) { height = 0f; rise = rise < -4f ? -rise * 0.45f : 0f; velocity *= 0.6f; }
-            var target = age > 0.55f ? room.NearestPlayer(position) : null;
-            var way = target != null ? (Vector2)target.transform.position - position : Vector2.zero;
-            if (target != null && (pull > 0f || wanted || way.magnitude < 4.2f))
+            if (height < 0f) { height = 0f; rise = rise < -4f ? -rise * 0.45f : 0f; }
+            if (isThrown && age < HopTime) position = Vector2.Lerp(from, to, age / HopTime);
+            else
             {
-                pull += dt * 45f;
-                velocity = way.normalized * Mathf.Min(34f, 5f + pull);
-                if (way.magnitude < 1f + velocity.magnitude * dt)
-                {
-                    if (isToken) room.Run.EarnToken();
-                    else room.Run.Earn(room.Run.HeroOf(target).CoinsFor(1));
-                    room.Forget(this);
-                    BoomerogueMod.Sound(isToken ? "ui/unlock_item" : "ui/add_point");
-                    Game.Particles.PlayPFX(PFXType.SparkleBurst, new Vector3(position.x, position.y, -1.5f), isToken ? Colors.Token : Colors.Gold);
-                    Destroy(gameObject);
-                    return;
-                }
+                if (isThrown) { isThrown = false; position = to; }
+                foreach (var player in Game.Players) if (player != null && player.IsAlive() && IsTaken(player, dt)) return;
             }
-            else velocity = Vector2.MoveTowards(velocity, Vector2.zero, 6f * dt);
-            position += velocity * dt;
             transform.position = position;
             model.Turn(age * 200f);
             model.Body.localPosition = new Vector3(0, height + 0.35f + 0.12f * Mathf.Sin(age * 4f), 0);
+            // Faster and faster, when it's about to vanish.
+            bool shown = life > BlinkTime || life * (life > 1f ? 4f : 8f) % 1f > 0.35f;
+            model.Body.gameObject.SetActive(shown);
+        }
+
+        private bool IsTaken(Player player, float dt)
+        {
+            var hero = room.Run.HeroOf(player);
+            var way = (Vector2)player.transform.position - position;
+            if (way.magnitude > PickUp)
+            {
+                if (!hero.Has(TalentKind.Magnet) || room.NearestPlayer(position, p => room.Run.HeroOf(p).Has(TalentKind.Magnet)) != player) return false;
+                pull += dt * 45f;
+                position += Vector2.ClampMagnitude(way, Mathf.Min(34f, 5f + pull) * dt);
+                return false;
+            }
+            if (isToken) room.Run.EarnToken();
+            else room.Run.Earn(hero.CoinsFor(1));
+            BoomerogueMod.Sound(isToken ? "ui/unlock_item" : "ui/add_point");
+            Game.Particles.PlayPFX(PFXType.SparkleBurst, new Vector3(position.x, position.y, -1.5f), isToken ? Colors.Token : Colors.Gold);
+            Destroy(gameObject);
+            return true;
         }
     }
 
@@ -249,14 +278,15 @@ namespace Boomerogue
             {
                 case RoomKind.Danger: return Red;
                 case RoomKind.Boss: return new Color32(0xA2, 0x6B, 0xF2, 0xFF);
-                case RoomKind.Treasure: return Gold;
+                case RoomKind.Loot: return Gold;
+                case RoomKind.Treasure: return new Color32(0xFF, 0x9F, 0xD8, 0xFF);
                 case RoomKind.Merchant: return new Color32(0x4F, 0xC3, 0xF7, 0xFF);
                 default: return new Color32(0x8B, 0xE3, 0x78, 0xFF);
             }
         }
 
         public static Sprite IconOf(RoomKind kind) => BoomerogueMod.Instance.Art.Icon(
-            kind == RoomKind.Boss ? "moldking" : kind == RoomKind.Merchant ? "merchant" : kind == RoomKind.Treasure ? "jar" : kind == RoomKind.Danger ? "beetle" : "moldling");
+            kind == RoomKind.Boss ? "moldking" : kind == RoomKind.Merchant ? "merchant" : kind == RoomKind.Loot ? "jar" : kind == RoomKind.Treasure ? "chest" : kind == RoomKind.Danger ? "beetle" : "moldling");
     }
 
     internal static class Text

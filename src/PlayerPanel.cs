@@ -129,9 +129,20 @@ namespace Boomerogue
 
             public void Show(SpellBook spells, int slot, bool isOut, float dt)
             {
+                var spell = spells[slot];
+                icon.enabled = key.enabled = spell != null;
+                if (spell == null)
+                {
+                    shade.fillAmount = 0f;
+                    seconds.text = "";
+                    back.color = new Color(1f, 1f, 1f, 0.12f);
+                    root.localScale = Vector3.one;
+                    wasReady = true;
+                    return;
+                }
                 float wait = spells.Wait(slot);
-                icon.sprite = SpellBook.Icon(spells[slot]);
-                shade.fillAmount = isOut ? 1f : wait / SpellBook.Recharge(spells[slot], slot);
+                icon.sprite = Spell.All[spell.Value].Icon;
+                shade.fillAmount = isOut ? 1f : wait / SpellBook.Recharge(spell.Value, slot);
                 seconds.text = wait > 0f && !isOut ? Mathf.CeilToInt(wait).ToString() : "";
                 back.color = wait > 0f || isOut ? new Color(0.6f, 0.56f, 0.68f) : new Color(1f, 0.93f, 0.7f);
                 if (wait <= 0f && !wasReady) pop = 1f;
@@ -187,7 +198,7 @@ namespace Boomerogue
             line.fontSizeMax = 20;
             line.text = keeper.Line;
             var help = Hud.Words(root, 20, new Vector2(0.5f, 0f), new Vector2(0, 22), TextAlignmentOptions.Center, Hud.Ink(0.6f));
-            help.text = Text.Get("hub.keys");
+            help.text = keeper.Keys;
 
             rows = new Row[count];
             for (int i = 0; i < count; i++)
@@ -200,6 +211,8 @@ namespace Boomerogue
                 row.Icon.preserveAspect = true;
                 row.Name = Hud.Words(row.Root, 24, start, new Vector2(66, 12), TextAlignmentOptions.Left, Dark);
                 row.Detail = Hud.Words(row.Root, 18, start, new Vector2(66, -14), TextAlignmentOptions.Left, Hud.Ink(0.75f));
+                row.Detail.enableWordWrapping = row.Detail.enableAutoSizing = true;
+                row.Detail.fontSizeMin = 10;
                 row.Token = Hud.Picture(row.Root, Art.Icon("token"), end, new Vector2(-62, 0), new Vector2(38, 38));
                 row.Price = Hud.Words(row.Root, 28, end, new Vector2(-40, 0), TextAlignmentOptions.Left, Dark);
                 row.Note = Hud.Words(row.Root, 20, end, new Vector2(-52, 0), TextAlignmentOptions.Center, new Color32(0x2F, 0x8F, 0x4E, 0xFF));
@@ -219,13 +232,17 @@ namespace Boomerogue
                 bool forSale = offer.Price != null, costs = forSale && offer.Price > 0, affordable = forSale && money >= offer.Price;
                 row.Back.color = i == selected ? new Color32(0xFF, 0xD9, 0x6B, 0xFF) : new Color32(0xF1, 0xE0, 0xBD, 0xFF);
                 row.Icon.sprite = offer.Icon;
+                row.Icon.enabled = offer.Icon != null;
                 row.Name.text = offer.Name;
                 // Longer explanations use the second line of the detail instead of going over the price.
                 row.Detail.text = offer.Detail;
-                bool twoLines = offer.Detail.Contains("\n");
-                row.Detail.fontSize = twoLines ? 15 : 18;
-                row.Detail.rectTransform.anchoredPosition = new Vector2(66, twoLines ? -11 : -14);
-                row.Name.rectTransform.anchoredPosition = new Vector2(66, twoLines ? 17 : 12);
+                // Those with something to choose have their note beside the name, and more room below.
+                row.Detail.rectTransform.sizeDelta = new Vector2(PlayerPanel.Width - (offer.IsSlot ? 96 : 130), offer.IsSlot ? 36 : 25);
+                row.Detail.rectTransform.anchoredPosition = new Vector2(66, offer.IsSlot ? -10 : -14);
+                row.Detail.fontSizeMax = offer.IsSlot ? 15 : 18;
+                row.Name.rectTransform.anchoredPosition = new Vector2(66, offer.IsSlot ? 18 : 12);
+                row.Note.rectTransform.anchoredPosition = new Vector2(-52, offer.IsSlot ? 18 : 0);
+                row.Note.fontSize = offer.IsSlot ? 17 : 20;
                 row.Token.enabled = row.Price.enabled = costs;
                 row.Note.enabled = !forSale;
                 row.Note.text = offer.Note;

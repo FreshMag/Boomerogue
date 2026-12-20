@@ -40,6 +40,8 @@ namespace Boomerogue
             Before(typeof(UIMenuRoundTitles), "ShowRoundTitles", nameof(BeforeRoundTitles));
             Before(typeof(DestructableObstacle), "TakeDamage", nameof(BeforeObstacleDamage));
             After(typeof(Disc), "ApplyHoming", nameof(AfterHoming));
+            Before(typeof(Disc), "MoveProjectile", nameof(BeforeMoveDisc));
+            After(typeof(Disc), "MoveProjectile", nameof(AfterMoveDisc));
             QuickStart.Install(mod);
         }
 
@@ -154,6 +156,13 @@ namespace Boomerogue
         private static void BeforeObstacleDamage(DestructableObstacle __instance)
         {
             if (Run != null && Room != null && __instance.hitsLeft == 1) Room.DropCoins(__instance.transform.position, UnityEngine.Random.Range(0, 3));
+        }
+
+        private static void BeforeMoveDisc(Disc __instance, out LayerMask? __state) => __state = Run == null ? null : GhostBoomerang.Start(__instance);
+
+        private static void AfterMoveDisc(Disc __instance, LayerMask? __state)
+        {
+            if (__state != null) __instance.obstacleLayer = __state.Value;
         }
 
         /// <summary>Boomerangs curve a little toward monsters too, like they do toward opponents.</summary>

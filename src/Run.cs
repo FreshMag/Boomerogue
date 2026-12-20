@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Boomerogue
 {
-    internal enum RoomKind { Hub, Normal, Danger, Treasure, Merchant, Boss }
+    internal enum RoomKind { Hub, Normal, Danger, Loot, Treasure, Merchant, Boss }
 
     /// <summary>A game from the Hub to the game over: what the players carry from one room to the next.</summary>
     internal sealed class Run
@@ -14,6 +14,9 @@ namespace Boomerogue
         private readonly SaveSlot save = BoomerogueMod.Instance.Saves.Current;
         private readonly Dictionary<int, Hero> heroes = new Dictionary<int, Hero>();
         private readonly List<LevelAsset> recentMaps = new List<LevelAsset>();
+        /// <summary>How likely the next choice is to include a treasure room: it grows until one shows up.</summary>
+        private float treasureChance = FirstTreasure;
+        private const float FirstTreasure = 0.5f, MoreTreasure = 0.3f;
 
         /// <summary>0 for the Hub, 1 for the first room.</summary>
         public int RoomNumber { get; private set; }
@@ -53,11 +56,15 @@ namespace Boomerogue
         {
             var next = Fixed(RoomNumber + 1);
             if (next != null) return Enumerable.Repeat(next.Value, count).ToList();
-            var kinds = new List<RoomKind> { RoomKind.Normal };
-            if (RoomNumber > 1) kinds.Add(RoomKind.Danger);
-            kinds.Add(RoomNumber > 1 && Random.value < 0.45f ? RoomKind.Treasure : RoomKind.Normal);
+            // The first ones are always there, even when there are few exits.
+            var kinds = new List<RoomKind>();
+            if (Random.value < treasureChance) { kinds.Add(RoomKind.Treasure); treasureChance = 0f; }
+            else treasureChance += MoreTreasure;
+            kinds.Add(RoomKind.Normal);
+            var others = new List<RoomKind> { RoomNumber > 1 ? RoomKind.Danger : RoomKind.Normal, RoomNumber > 1 && Random.value < 0.45f ? RoomKind.Loot : RoomKind.Normal };
+            kinds.AddRange(others.OrderBy(_ => Random.value));
             while (kinds.Count < count) kinds.Add(RoomKind.Normal);
-            return kinds.OrderBy(_ => Random.value).Take(count).ToList();
+            return kinds.Take(count).OrderBy(_ => Random.value).ToList();
         }
 
         public void Advance(RoomKind kind, Vector2 direction)
@@ -136,7 +143,7 @@ namespace Boomerogue
         /// <summary>A random map, different from the latest ones.</summary>
         public static LevelAsset Pick(RoomKind kind, List<LevelAsset> recent)
         {
-            var names = kind == RoomKind.Merchant ? calm : kind == RoomKind.Boss ? arenas : fights;
+            var names = kind == RoomKind.Merchant || kind == RoomKind.Treasure ? calm : kind == RoomKind.Boss ? arenas : fights;
             var all = Game.Levels.levelAssets.Where(l => l != null && l.complexity != LevelAsset.Complexity.Tutorial && Game.Manager.IsDLCUnlocked(l.requiredDLC)).ToList();
             var good = all.Where(l => names.Contains(l.name)).ToList();
             if (good.Count == 0) good = all.Where(l => !l.isTrickyToNavigate).ToList();

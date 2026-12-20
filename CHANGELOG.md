@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0
+
+- **The camera** zooms out to keep every monster in view, as if they were players
+- **Spells are found, not given**: everyone starts without any. Chests in the new Treasure rooms hold one for everyone, and finding it again takes it up a level, up to 5. Characters from 2.0.0 keep their tokens and upgrades, but have to find their spells
+- **Five new spells**: heal, explosion, immunity, ice and fire
+- The light beam goes through walls
+- **Talents**: the Mold King leaves one when defeated. Equip up to three at the Master Sword, new in the Hub: magnet, ricochet and ghost boomerang
+- Coins and tokens don't fly to you any more, and disappear after a while
+- The old Treasure rooms are now called Loot
+- Fixed the Mold King falling into the water as soon as he appeared in one of the maps
+
 ## 2.0.0
 
 - **Saves**: choose one of 3 when you open Boomerogue. Each keeps its record and the progress of every character, marked with a dot where you choose them

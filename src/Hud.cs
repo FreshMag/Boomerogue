@@ -25,6 +25,7 @@ namespace Boomerogue
         private Chip roomTitle, roomNote, coinCount, bigTitle, bigNote;
         private RectTransform bossBar, bossFill;
         private GameObject panel;
+        private readonly Queue<(string Title, string Note)> announcements = new Queue<(string, string)>();
         private float announceTime, coinPop;
         private int shownCoins = -1;
 
@@ -68,13 +69,8 @@ namespace Boomerogue
             bigTitle.Visibility = bigNote.Visibility = 0f;
         }
 
-        /// <summary>Big text in the middle for a couple of seconds.</summary>
-        public void Announce(string title, string note)
-        {
-            bigTitle.Text = title;
-            bigNote.Text = note;
-            announceTime = 2.6f;
-        }
+        /// <summary>Big text in the middle for a couple of seconds, after the one that's already there.</summary>
+        public void Announce(string title, string note) => announcements.Enqueue((title, note));
 
         private void Update()
         {
@@ -86,6 +82,13 @@ namespace Boomerogue
 
             float dt = Time.unscaledDeltaTime;
             announceTime -= dt;
+            if (announceTime <= 0f && announcements.Count > 0)
+            {
+                var next = announcements.Dequeue();
+                bigTitle.Text = next.Title;
+                bigNote.Text = next.Note;
+                announceTime = 2.6f;
+            }
             float shown = Mathf.Clamp01(Mathf.Min(announceTime / 0.3f, (2.6f - announceTime) / 0.2f));
             bigTitle.Visibility = bigNote.Visibility = shown;
 
@@ -107,7 +110,7 @@ namespace Boomerogue
             var room = Mode.Room;
             roomTitle.Text = TitleOf(run);
             roomNote.Text = room == null ? "" : run.Kind == RoomKind.Hub ? Text.Get("hub.help") : run.Kind == RoomKind.Merchant ? Text.Get("merchant.help")
-                : room.IsClear ? Text.Get("choose") : room.MonstersLeft == 1 ? Text.Get("left.one") : Text.Get("left", room.MonstersLeft);
+                : room.IsClear ? Text.Get("choose") : run.Kind == RoomKind.Treasure ? Text.Get("intro.treasure") : room.MonstersLeft == 1 ? Text.Get("left.one") : Text.Get("left", room.MonstersLeft);
             var boss = room?.Boss;
             bossBar.gameObject.SetActive(boss != null);
             if (boss != null)
@@ -120,7 +123,8 @@ namespace Boomerogue
         }
 
         public static string TitleOf(Run run) =>
-            run.Kind == RoomKind.Hub ? Text.Get("hub") : run.Kind == RoomKind.Merchant ? Text.Get("merchant") : Text.Get("room", run.RoomNumber);
+            run.Kind == RoomKind.Hub ? Text.Get("hub") : run.Kind == RoomKind.Merchant ? Text.Get("merchant")
+            : run.Kind == RoomKind.Treasure ? Text.Get("exit.treasure") : Text.Get("room", run.RoomNumber);
 
         /// <summary>When only a few monsters are left, the edge of the screen shows where the ones outside are.</summary>
         private void ShowLastMonsters(Room room)
@@ -221,6 +225,7 @@ namespace Boomerogue
         {
             foreach (var tag in tags) if (tag != null) Destroy(tag.gameObject);
             tags.Clear();
+            announcements.Clear();
         }
 
         // Game over

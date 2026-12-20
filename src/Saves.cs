@@ -16,12 +16,29 @@ namespace Boomerogue
         /// <summary>Bought from the dice, waiting for the next run.</summary>
         public List<Upgrade> NextRun = new List<Upgrade>();
         public PowerupType NextPower = PowerupType.None;
-        /// <summary>The primary spell first.</summary>
-        public List<SpellKind> Spells = new List<SpellKind> { SpellKind.LightBeam, SpellKind.SlowTime };
+        /// <summary>The level of every spell found. In the file it isn't called "Spells": in 2.0.0 that was the list of the two everybody had.</summary>
+        [JsonProperty("SpellLevels")] public Dictionary<SpellKind, int> Spells = new Dictionary<SpellKind, int>();
+        /// <summary>The primary spell and the secondary one; null = empty.</summary>
+        public SpellKind?[] Carried = new SpellKind?[SpellBook.Slots];
+        public List<TalentKind> Talents = new List<TalentKind>();
+        public TalentKind?[] Equipped = new TalentKind?[Boomerogue.Talents.Slots];
 
-        [JsonIgnore] public bool HasProgress => Tokens > 0 || NextRun.Count > 0 || NextPower != PowerupType.None || Levels.Values.Any(l => l > 0);
+        [JsonIgnore] public bool HasProgress => Tokens > 0 || NextRun.Count > 0 || NextPower != PowerupType.None || Levels.Values.Any(l => l > 0)
+            || Spells.Count > 0 || Talents.Count > 0;
 
         public int LevelOf(Upgrade upgrade) => Levels.TryGetValue(upgrade, out int level) ? level : 0;
+        public int LevelOf(SpellKind spell) => Spells.TryGetValue(spell, out int level) ? level : 0;
+
+        /// <summary>Finds a spell: a new one goes in the first empty slot, a known one gains a level. Returns the level, or 0 if it can't get any higher.</summary>
+        public int Learn(SpellKind spell)
+        {
+            int level = LevelOf(spell) + 1;
+            if (level > Spell.MaxLevel) return 0;
+            Spells[spell] = level;
+            int free = Array.IndexOf(Carried, null);
+            if (level == 1 && free >= 0) Carried[free] = spell;
+            return level;
+        }
 
         /// <summary>The file can be edited by hand, or come from another version.</summary>
         public void Repair()
@@ -30,8 +47,19 @@ namespace Boomerogue
             Levels = Levels ?? new Dictionary<Upgrade, int>();
             foreach (var upgrade in Levels.Keys.ToList()) Levels[upgrade] = Math.Max(0, Math.Min(Upgrades.MaxLevel, Levels[upgrade]));
             NextRun = (NextRun ?? new List<Upgrade>()).Distinct().ToList();
-            var known = new[] { SpellKind.LightBeam, SpellKind.SlowTime };
-            Spells = (Spells ?? new List<SpellKind>()).Where(known.Contains).Union(known).ToList();
+            Spells = (Spells ?? new Dictionary<SpellKind, int>()).Where(s => s.Value > 0 && Spell.All.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => Math.Min(Spell.MaxLevel, s.Value));
+            Carried = Slots(Carried, SpellBook.Slots, Spells.ContainsKey);
+            Talents = (Talents ?? new List<TalentKind>()).Where(Boomerogue.Talents.All.Contains).Distinct().ToList();
+            Equipped = Slots(Equipped, Boomerogue.Talents.Slots, Talents.Contains);
+        }
+
+        /// <summary>The right number of slots, with only things the character has, once each.</summary>
+        private static T?[] Slots<T>(T?[] slots, int count, Func<T, bool> has) where T : struct
+        {
+            Array.Resize(ref slots, count);
+            for (int i = 0; i < count; i++)
+                if (slots[i] != null && (!has(slots[i].Value) || Array.IndexOf(slots, slots[i]) < i)) slots[i] = null;
+            return slots;
         }
     }
 

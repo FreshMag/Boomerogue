@@ -152,6 +152,63 @@ def cookbook():
     return {"stand": stand, "book": book, "spark": spark}
 
 
+def sword():
+    """The Master Sword: a wise old blade stuck in a candy rock. It only shows itself to those who have a talent."""
+    rock = Part()
+    rock.lathe([(0, 0), (1.45, 0), (1.5, 0.22), (1.25, 0.34), (1.12, 0.36), (1.15, 0.6), (0.9, 0.72), (0, 0.74)], "stone", segments=9, smooth=False)
+    rock.ball((0, 0.05, 0.72), (0.85, 0.62, 0.36), "stone", segments=9, rings=6, smooth=False)
+    for x, y, z, size, color in ((-0.98, -0.75, 0.35, 0.28, "candyred"), (1.06, -0.62, 0.33, 0.24, "sun"), (0.95, 0.75, 0.4, 0.3, "mint"), (-1.02, 0.7, 0.38, 0.28, "lilac")):
+        rock.ball((x, y, z), size, color, segments=12, rings=8)
+    for x, y in ((-0.55, -1.02), (0.16, -1.16), (0.66, -1.0)):
+        rock.ball((x, y, 0.3), (0.3, 0.16, 0.14), "icing2", segments=10, rings=6)
+    blade = Part((0, 0, 1.0))
+    shape = [(-0.16, 0.7), (0.16, 0.7), (0.62, 1.15), (0.6, 2.0), (0.7, 3.05), (-0.7, 3.05), (-0.6, 2.0), (-0.62, 1.15)]
+    blade.outline(shape, 0.3, "silver", bevel=0.09, smooth=False)
+    blade.outline([(x * 0.42, 1.0 + (z - 0.7) * 0.8) for x, z in shape], 0.4, "glass", bevel=0.05, smooth=False)
+    # Guard, like two wings, with a gem.
+    for side in (-1, 1):
+        blade.tube([(side * 0.1, 0, 3.2), (side * 0.75, 0, 3.2), (side * 1.25, 0, 3.42), (side * 1.6, 0, 3.85)], [0.3, 0.28, 0.21, 0.06], "gold", segments=12)
+        blade.tube([(side * 0.5, -0.04, 3.2), (side * 0.95, -0.04, 3.12), (side * 1.35, -0.04, 3.22)], [0.2, 0.16, 0.04], "goldlight", segments=10)
+    blade.outline(star(4, 0.42, 0.26), 0.72, "candyred", at=(0, 0, 3.24), bevel=0.06, smooth=False)
+    # A grip striped like a candy cane, and a moustache of wisdom.
+    blade.cone((0, 0, 3.98), 0.2, 0.2, 1.1, "night", segments=14)
+    for z in (3.66, 3.92, 4.18):
+        blade.lathe([(0.2, -0.07), (0.235, -0.05), (0.235, 0.05), (0.2, 0.07)], "sugar", at=(0, 0, z), turn=(24, 0, 0), segments=14)
+    blade.ball((0, 0, 4.62), (0.31, 0.31, 0.27), "gold", segments=16, rings=10)
+    for side in (-1, 1):
+        blade.tube([(side * 0.03, -0.27, 1.98), (side * 0.26, -0.3, 1.94), (side * 0.48, -0.26, 1.74), (side * 0.6, -0.2, 1.78)], [0.1, 0.12, 0.08, 0.02], "sugar", segments=8)
+    eyes = Part((0, -0.2, 2.42)).eyes(0.27, -0.22, 2.4, 0.16)
+    for side in (-1, 1):
+        eyes.tube([(side * 0.08, -0.26, 2.68), (side * 0.28, -0.28, 2.8), (side * 0.52, -0.22, 2.74)], [0.04, 0.08, 0.04], "sugar", segments=8)
+    glint = Part((0, 0, 5.5))
+    glint.outline(star(4, 0.4, 0.13), 0.12, "goldlight", at=(0, 0, 5.5), bevel=0.02, smooth=False, gradient=False)
+    return {"rock": rock, "sword": blade, "eyes": eyes, "star": glint}
+
+
+def chest():
+    """What treasure rooms are about. The lid opens backwards."""
+    body = Part()
+    body.box((0, 0, 0.62), (2.2, 1.44, 1.1), "wood", bevel=0.07)
+    body.box((0, 0, 0.6), (2.02, 1.5, 0.8), "wood2", bevel=0.04)
+    body.box((0, 0, 1.16), (2.08, 1.3, 0.06), "ink", bevel=0)
+    body.box((0, 0, 1.1), (2.34, 1.58, 0.18), "gold", bevel=0.05)
+    body.box((0, 0, 0.1), (2.34, 1.58, 0.2), "gold", bevel=0.05)
+    lid = Part((0, 0.72, 1.2))
+    arc = [(math.cos(a) * 0.74, math.sin(a) * 0.74) for a in (math.pi * k / 10 for k in range(11))]
+    # The outline lies along X once turned.
+    lid.outline([(x, z) for x, z in arc], 2.2, "wood2", at=(0, 0, 1.2), turn=(0, 0, 90), bevel=0.04)
+    for x in (-0.98, 0.98):
+        lid.outline([(u * 1.08, z * 1.08) for u, z in arc], 0.3, "gold", at=(x, 0, 1.19), turn=(0, 0, 90), bevel=0.04)
+    lid.outline([(u * 1.05, z * 1.05) for u, z in arc], 0.26, "gold", at=(0, 0, 1.19), turn=(0, 0, 90), bevel=0.04)
+    lid.box((0, -0.8, 1.16), (0.62, 0.16, 0.66), "goldlight", bevel=0.07)
+    lid.ball((0, -0.9, 1.22), (0.11, 0.05, 0.11), "ink", segments=12, rings=8)
+    lid.box((0, -0.89, 1.08), (0.08, 0.06, 0.2), "ink", bevel=0.01)
+    for side in (-1, 1):
+        for x in (0.98, 0):
+            body.box((side * x, 0, 0.6), (0.3 if x else 0.26, 1.56, 0.94), "gold", bevel=0.04)
+    return {"body": body, "lid": lid}
+
+
 # ---------------------------------------------------------------- the island
 
 def outline():
@@ -332,7 +389,7 @@ def isle():
     foam = Part()
     foam.band(points, -1.0, lambda i: 0.75 + 0.22 * math.sin(i * 0.8) + 0.15 * math.sin(i * 2.1), -1.42, "foam")
     foam.band(points, lambda i: 1.25 + 0.2 * math.sin(i * 0.8 + 0.6), lambda i: 1.45 + 0.24 * math.sin(i * 0.8 + 0.6), -1.42, "foam")
-    ISLE["spots"].update(candy=[-12.6, 4.6], dice=[13.1, 6.6], book=[-9.6, -6.6], exit=[0, 15.6], start=[0.5, -7.5])
+    ISLE["spots"].update(candy=[-12.6, 4.6], dice=[13.1, 6.6], book=[-9.6, -6.6], sword=[10.4, -6.4], exit=[0, 15.6], start=[0.5, -7.5])
     basin, flow = fountain()
     return {"ground": land(points), "foam": foam, "props": decorations(), "house": cottage(-13.5, 9.8), "table": table(13.2, 6.4),
             "gate": arch(0, 17.6), "basin": basin, "flow": flow}
@@ -378,7 +435,7 @@ def beam():
     return {"body": part}
 
 
-def clock():
+def slow():
     part = Part()
     part.lathe([(0, -0.2), (0.86, -0.2), (1.0, -0.1), (1.0, 0.1), (0.86, 0.2), (0, 0.2)], "candyblue", turn=(90, 0, 0), segments=36)
     part.lathe([(0, 0), (0.78, 0), (0.78, 0.06), (0, 0.06)], "white", at=(0, -0.18, 0), turn=(90, 0, 0), segments=36)
@@ -393,9 +450,119 @@ def clock():
     return {"body": part}
 
 
-MODELS = (token, eldercandy, dice, cookbook, isle)
-PICTURES = (shield, armor, boomerang, beam, clock)
+def heal():
+    part = Part()
+    points = []
+    for i in range(44):
+        a = 2 * math.pi * i / 44
+        points.append((0.98 * math.sin(a) ** 3, (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)) * 0.06 + 0.14))
+    part.puff(points, 0.8, "heart")
+    part.box((0, -0.36, 0.05), (0.86, 0.3, 0.3), "white", bevel=0.07)
+    part.box((0, -0.36, 0.05), (0.3, 0.3, 0.86), "white", bevel=0.07)
+    part.outline(star(4, 0.3, 0.1), 0.14, "lime", at=(0.82, -0.3, 0.78), bevel=0.02, smooth=False)
+    part.outline(star(4, 0.2, 0.07), 0.14, "lime", at=(-0.9, -0.3, -0.62), bevel=0.02, smooth=False)
+    return {"body": part}
+
+
+def explosion():
+    part = Part()
+    part.outline(star(11, 1.1, 0.72), 0.26, "candyred", bevel=0.05, smooth=False)
+    part.outline(star(11, 0.86, 0.56), 0.4, "orange", bevel=0.05, smooth=False)
+    part.outline(star(9, 0.6, 0.4), 0.54, "sun", bevel=0.04, smooth=False)
+    part.ball((0, -0.26, 0), (0.28, 0.12, 0.28), "white", segments=16, rings=10)
+    for x, z, r in ((-0.98, 0.72, 0.12), (1.02, 0.62, 0.1), (0.8, -0.9, 0.13), (-0.84, -0.86, 0.1)):
+        part.ball((x, 0, z), r, "orange", segments=10, rings=8)
+    return {"body": part}
+
+
+def immunity():
+    """A star in a bubble."""
+    part = Part()
+    part.lathe([(0.9, -0.08), (1.06, 0), (0.9, 0.08), (0.96, 0)], "glass", turn=(90, 0, 0), segments=44)
+    part.outline(star(5, 0.78, 0.4), 0.34, "gold", at=(0, 0, 0.02), bevel=0.08)
+    part.outline(star(5, 0.5, 0.26), 0.44, "goldlight", at=(0, 0, 0.02), bevel=0.04)
+    for side in (-1, 1):
+        part.ball((side * 0.15, -0.26, 0.02), (0.06, 0.05, 0.12), "ink", segments=10, rings=8)
+    part.tube([(-0.66, -0.1, 0.58), (-0.5, -0.1, 0.73), (-0.3, -0.1, 0.84)], [0.03, 0.06, 0.03], "white", segments=8)
+    return {"body": part}
+
+
+def ice():
+    part = Part()
+    for k in range(6):
+        a = k * math.pi / 3
+        c, s = math.cos(a), math.sin(a)
+        part.tube([(0, 0, 0), (c, 0, s)], [0.15, 0.11], "candyblue", segments=8)
+        part.ball((c, 0, s), 0.15, "glass", segments=10, rings=8)
+        for side in (-1, 1):
+            b = a + side * 0.9
+            part.tube([(c * 0.52, 0, s * 0.52), (c * 0.52 + math.cos(b) * 0.34, 0, s * 0.52 + math.sin(b) * 0.34)], [0.1, 0.07], "candyblue", segments=8)
+    part.outline([(math.cos(k * math.pi / 3 + 0.52) * 0.34, math.sin(k * math.pi / 3 + 0.52) * 0.34) for k in range(6)], 0.44, "glass", bevel=0.06, smooth=False)
+    return {"body": part}
+
+
+def flame_points(size):
+    shape = [(0, -0.95), (0.5, -0.85), (0.78, -0.45), (0.74, 0.05), (0.5, 0.42), (0.52, 0.12), (0.34, 0.5), (0.02, 1.08), (-0.04, 0.6), (-0.3, 0.22), (-0.4, 0.5),
+             (-0.68, 0.1), (-0.8, -0.4), (-0.5, -0.85)]
+    return [(x * size, -0.95 + (z + 0.95) * size) for x, z in shape]
+
+
+def fire():
+    part = Part()
+    part.outline(flame_points(1.0), 0.3, "candyred", bevel=0.1)
+    part.outline(flame_points(0.74), 0.46, "orange", at=(0, 0, 0.04), bevel=0.08)
+    part.outline(flame_points(0.45), 0.6, "sun", at=(0, 0, 0.08), bevel=0.05)
+    return {"body": part}
+
+
+def magnet():
+    part = Part()
+    part.tube([(math.cos(a) * 0.62, 0, 0.18 + math.sin(a) * 0.62) for a in (math.pi * k / 12 for k in range(13))], 0.27, "candyred", segments=14)
+    for side in (-1, 1):
+        part.cone((side * 0.62, 0, 0.0), 0.285, 0.285, 0.42, "candyred", segments=14)
+        part.cone((side * 0.62, 0, -0.42), 0.3, 0.3, 0.42, "silver", segments=14)
+    for x, z, r in ((-0.22, -0.92, 0.2), (0.34, -0.86, 0.24)):
+        part.lathe([(0, -0.06), (r, -0.05), (r * 1.1, 0), (r, 0.05), (0, 0.06)], "gold", at=(x, 0, z), turn=(90, 0, 0), segments=18)
+    return {"body": part}
+
+
+def ricochet():
+    """A bolt that goes from one monster to the next."""
+    part = Part()
+    for x, z, r in ((-0.86, -0.66, 0.34), (0.06, 0.74, 0.36), (0.9, -0.5, 0.34)):
+        part.ball((x, 0, z), r, "mold", segments=16, rings=10)
+        for side in (-1, 1):
+            part.ball((x + side * r * 0.36, -r * 0.86, z + 0.04), (0.055, 0.04, 0.09), "ink", segments=8, rings=6)
+    for a, b in (((-0.72, -0.34), (-0.14, 0.4)), ((0.26, 0.42), (0.78, -0.2))):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dz)
+        ox, oz = -dz / n * 0.16, dx / n * 0.16
+        path = [a, (a[0] + dx * 0.4 + ox, a[1] + dz * 0.4 + oz), (a[0] + dx * 0.55 - ox, a[1] + dz * 0.55 - oz), b]
+        part.tube([(x, -0.2, z) for x, z in path], [0.05, 0.12, 0.12, 0.04], "sun", segments=8)
+    return {"body": part}
+
+
+def ghost():
+    """Half a boomerang is already out of the wall."""
+    part = Part()
+    for z, offset in ((-0.82, 0), (-0.41, 0.3), (0, 0), (0.41, 0.3), (0.82, 0)):
+        for k in range(2):
+            part.box((-0.62 + (k - 0.5) * 0.72 + offset * 0.5, 0.25, z), (0.66, 0.3, 0.36), "stone", bevel=0.05)
+    shape = [(-1.0, -0.62), (-0.82, -0.86), (-0.55, -0.8), (0, 0.12), (0.55, -0.8), (0.82, -0.86), (1.0, -0.62), (0.4, 0.62), (0.18, 0.86), (-0.18, 0.86), (-0.4, 0.62)]
+    part.outline([(x * 0.92, z * 0.92) for x, z in shape], 0.26, "glass", at=(0.2, -0.12, 0.02), bevel=0.09)
+    for side in (-1, 1):
+        part.ball((0.2 + side * 0.14, -0.27, 0.55), (0.07, 0.05, 0.12), "ink", segments=10, rings=8)
+    for x, z in ((-0.95, 0.75), (-0.95, -0.55)):
+        part.ball((x, -0.1, z), (0.24, 0.12, 0.14), "white", segments=12, rings=8)
+    return {"body": part}
+
+
+MODELS = (token, eldercandy, dice, cookbook, sword, chest, isle)
+PICTURES = (shield, armor, boomerang, beam, slow, heal, explosion, immunity, ice, fire, magnet, ricochet, ghost)
 # Name, middle, size and direction of the camera.
 ICONS = (("token", (0, 0, 0.7), 1.65, (-0.28, 1, -0.12)), ("eldercandy", (0.05, 0, 1.7), 4.2, (-0.12, 1, -0.12)), ("dice", (0.2, 0, 0.9), 5.8, (-0.1, 1, -0.3)),
          ("cookbook", (0, 0, 1.75), 4.0, (-0.1, 1, -0.55)), ("shield", (0, 0, 0), 2.2, (-0.2, 1, -0.1)), ("armor", (0, 0, 0.2), 3.0, (-0.2, 1, -0.2)),
-         ("boomerang", (0, 0, 0), 2.3, (-0.2, 1, -0.1)), ("beam", (0.05, 0, 0.05), 2.4, (0, 1, 0)), ("clock", (0, 0, 0.1), 2.5, (-0.15, 1, -0.05)))
+         ("boomerang", (0, 0, 0), 2.3, (-0.2, 1, -0.1)), ("beam", (0.05, 0, 0.05), 2.4, (0, 1, 0)), ("slow", (0, 0, 0.1), 2.5, (-0.15, 1, -0.05)),
+         ("sword", (0, 0, 2.75), 5.9, (-0.12, 1, -0.12)), ("chest", (0, 0, 0.95), 2.9, (-0.35, 1, -0.45)), ("heal", (0, 0, 0.05), 2.4, (-0.15, 1, -0.05)),
+         ("explosion", (0, 0, 0), 2.4, (0, 1, 0)), ("immunity", (0, 0, 0), 2.35, (0, 1, 0)), ("ice", (0, 0, 0), 2.5, (-0.2, 1, -0.1)), ("fire", (0, 0, 0.05), 2.3, (-0.1, 1, 0)),
+         ("magnet", (0, 0, -0.05), 2.3, (-0.2, 1, -0.1)), ("ricochet", (0, 0, 0.08), 2.6, (0, 1, 0)), ("ghost", (-0.08, 0, 0), 2.75, (0.15, 1, -0.1)))

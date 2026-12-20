@@ -87,7 +87,7 @@ namespace Boomerogue
     /// <summary>What can be done in the Hub: somebody to talk to, with what they offer.</summary>
     internal sealed class Keeper
     {
-        public string Name, Line;
+        public string Name, Line, Keys;
         public Color Color;
         public Sprite Icon;
         public Vector2 Position;
@@ -111,6 +111,8 @@ namespace Boomerogue
             public Action Take;
             /// <summary>For those with several choices: left and right.</summary>
             public Action<int> Turn;
+            /// <summary>Not something to buy, but a place where one of the things the character has goes.</summary>
+            public bool IsSlot;
         }
     }
 
@@ -150,18 +152,29 @@ namespace Boomerogue
                 }
             });
             Add("cookbook", "book", "book", new Color32(0xFF, 0xDD, 0x7A, 0xFF), 3.8f, new Vector2(2.2f, 1.5f), 1.15f, 2.6f, Spells, (model, time, joy) =>
-                model.Pose("spark", new Vector3(0, 0.25f + 0.14f * Mathf.Sin(time * 2.2f) + joy * 0.5f, 0), new Vector3(0, time * 90f + joy * 400f, 0)));
+                model.Pose("spark", new Vector3(0, 0.25f + 0.14f * Mathf.Sin(time * 2.2f) + joy * 0.5f, 0), new Vector3(0, time * 90f + joy * 400f, 0)), "hub.turn");
+            // It shows itself only to those who have something to show.
+            if (Game.Players.All(p => room.Run.HeroOf(p).Save.Talents.Count == 0)) return;
+            Add("sword", "sword", "sword", Talents.Color, 4.2f, new Vector2(3f, 2f), 1.25f, 4f, TalentsOf, (model, time, joy) =>
+            {
+                model.Pose("sword", new Vector3(0, 0.1f * Mathf.Sin(time * 1.6f) + joy * 0.6f, 0), new Vector3(0, 10f * Mathf.Sin(time * 0.7f) + joy * 360f, 0));
+                model.Pose("star", new Vector3(0, 0.15f * Mathf.Sin(time * 2.4f), 0), new Vector3(0, time * 70f, 0));
+                model["eyes"].localScale = new Vector3(1f, time % 4.3f < 0.12f ? 0.15f : 1f, 1f);
+            }, "hub.turn", 8f);
+            // The eyes turn with the blade.
+            var sword = keepers.Last().Model;
+            sword["eyes"].SetParent(sword["sword"], true);
         }
 
-        private void Add(string model, string spot, string key, Color color, float reach, Vector2 size, float scale, float shadow, Func<Hero, List<Keeper.Offer>> offers, Action<Model, float, float> animate)
+        private void Add(string model, string spot, string key, Color color, float reach, Vector2 size, float scale, float shadow, Func<Hero, List<Keeper.Offer>> offers, Action<Model, float, float> animate, string keys = "hub.keys", float top = 5.2f)
         {
             var at = HubMap.Spot(spot);
             string name = Text.Get("hub." + key);
             keepers.Add(new Keeper
             {
-                Name = name, Line = Text.Get("hub." + key + ".line"), Color = color, Icon = Mod.Art.Icon(model), Position = at, Reach = reach, Offers = offers, Animate = animate,
+                Name = name, Line = Text.Get("hub." + key + ".line"), Keys = Text.Get(keys), Color = color, Icon = Mod.Art.Icon(model), Position = at, Reach = reach, Offers = offers, Animate = animate,
                 Model = Shop.Solid(Model.Create(model, at, room.Holder, scale, shadow), size),
-                Tag = Mod.Mode.Hud.Tag(at, 5.2f, name, null, color),
+                Tag = Mod.Mode.Hud.Tag(at, top, name, null, color),
             });
         }
 
@@ -259,18 +272,34 @@ namespace Boomerogue
             return offers;
         }
 
-        /// <summary>The cookbook: which spell is the primary one.</summary>
-        private static List<Keeper.Offer> Spells(Hero hero) => hero.Save.Spells.OrderBy(s => s).Select(spell =>
+        /// <summary>The cookbook: one row for each spell that can be carried.</summary>
+        private static List<Keeper.Offer> Spells(Hero hero) => Enumerable.Range(0, SpellBook.Slots).Select(slot =>
         {
-            int slot = hero.Save.Spells.IndexOf(spell);
+            var spell = hero.Save.Carried[slot];
+            int level = spell == null ? 0 : hero.Save.LevelOf(spell.Value);
+            return Choice(spell == null ? null : Spell.All[spell.Value].Icon, spell == null ? null : Spell.All[spell.Value].Name,
+                spell == null ? null : Spell.Help(spell.Value, level) + "\n" + Text.Get("hub.spell", level, Spell.MaxLevel, SpellBook.Recharge(spell.Value, slot)),
+                hero.Save.Spells.Count == 0 ? Text.Get("hub.noSpells") : null, Text.Get(slot == 0 ? "hub.primary" : "hub.secondary"), step => hero.Spells.Turn(slot, step));
+        }).ToList();
+
+        /// <summary>The Master Sword: one row for each talent that can be equipped.</summary>
+        private static List<Keeper.Offer> TalentsOf(Hero hero) => Enumerable.Range(0, Talents.Slots).Select(slot =>
+        {
+            var talent = hero.Save.Equipped[slot];
+            return Choice(talent == null ? null : Talents.Icon(talent.Value), talent == null ? null : Talents.Name(talent.Value), talent == null ? null : Talents.Help(talent.Value),
+                hero.Save.Talents.Count == 0 ? Text.Get("hub.noTalents") : null, (slot + 1).ToString(), step => Talents.Turn(hero.Save, slot, step));
+        }).ToList();
+
+        /// <summary>A slot to fill: left, right or a slash go through what's available. A null name = nothing in it; <paramref name="none"/> = nothing to choose from.</summary>
+        private static Keeper.Offer Choice(Sprite icon, string name, string detail, string none, string slot, Action<int> turn)
+        {
+            void Change(int step) { turn(step); Mod.Saves.Save(); }
             return new Keeper.Offer
             {
-                Icon = SpellBook.Icon(spell), Name = SpellBook.Name(spell),
-                Detail = SpellBook.Help(spell) + "\n" + Text.Get("hub.recharge", SpellBook.Recharge(spell, slot)),
-                Price = slot == 0 ? (int?)null : 0, Note = Text.Get("hub.primary"),
-                Take = () => hero.Spells.MakePrimary(spell),
+                Icon = icon, Name = none != null ? Text.Get("hub.empty") : "<  " + (name ?? Text.Get("hub.empty")) + "  >", Detail = detail ?? none ?? "", Note = slot, IsSlot = true,
+                Turn = none != null ? (Action<int>)null : Change,
             };
-        }).ToList();
+        }
 
         /// <summary>One player in front of somebody's list.</summary>
         private sealed class Talk
@@ -325,6 +354,13 @@ namespace Boomerogue
             private void Take()
             {
                 var offer = offers[selected];
+                if (offer.IsSlot && offer.Turn != null)
+                {
+                    offer.Turn(1);
+                    BoomerogueMod.Sound("ui/slider");
+                    Refresh();
+                    return;
+                }
                 if (offer.Price == null || !Pay(hero, offer.Price.Value))
                 {
                     BoomerogueMod.Sound("ui/nope");

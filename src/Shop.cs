@@ -127,7 +127,6 @@ namespace Boomerogue
             if (hero.Health >= hero.MaxHealth) { player.Say(Text.Get("shop.healthy")); return false; }
             hero.Heal(HeartHealth);
             Run.HeartsBought++;
-            BoomerogueMod.Instance.Mode.Hud.Pop(player.transform.position, "+" + HeartHealth, Colors.Of(RoomKind.Normal));
             return true;
         }
 
